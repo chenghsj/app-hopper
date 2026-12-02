@@ -13,7 +13,7 @@ npm run verify:native
 npm test
 ```
 
-Raycast generates `assets/compiled_raycast_swift/app-hopper-native` and its TypeScript interface. Generated binaries, Xcode data and Swift package caches are ignored by Git. `verify:native` checks the actual generated entry point and architecture list. Signing and downloaded-install trust remain part of Raycast distribution acceptance. `verify:store` checks tracked Swift sources and listing assets and rejects committed executables.
+Raycast generates `assets/compiled_raycast_swift/app-hopper-native` and its TypeScript interface. Generated binaries, Xcode data and Swift package caches are ignored by Git. `verify:native` runs the generated entry point and prints the helper’s architectures. `verify:store` reports untracked Store files, validates the listing and checks tracked assets for executables. To build the exact source package independently, follow the [distribution guide](development.md#raycast-distribution).
 
 ## Entry points and lifecycle
 
@@ -25,6 +25,7 @@ Raycast generates `assets/compiled_raycast_swift/app-hopper-native` and its Type
 - `ChromiumHelper`, `WebKitHelper`, and `FirefoxHelper` keep their engine-specific traversal and focus policies. Each browser owns a separate process and serialized JSON-line queue. Focus runs ahead of scans that have not started, without interrupting the active command or restarting the process. Retained AX tab references live for that process; closing stdin terminates it. A slow browser cannot expire another browser's targets.
 - `FirefoxBridge` keeps the existing length-prefixed native messaging and per-session Unix socket protocols. Firefox or Zen owns the process. Installation writes a small, shell-escaped text launcher pointing to Raycast's generated executable. It neither copies a binary nor invokes a compiler. Moving the extension or changing its installed path requires **Repair Local Helper**.
 - `SearchBrowserHelper` handles `search-browser` list and focus requests. With Spaces enabled, it reads Search’s saved profile, window, Space and session JSON files under `~/Library/Application Support/Search/` to find tabs outside the current Space. It reads the live selection through AppleScript and switches tabs through Accessibility. See [Search browser Spaces](browser-tab-switching.md#search-browser-spaces).
+- `ZenSpaceAccessibility` reads Space buttons and tabs in Zen’s visible sidebar. The Firefox helper calls it for Zen to list tabs and switch to a tab in another Space. [Zen sidebar discovery](zen-integration.md#cross-space-search-with-accessibility)
 
 Cancelling window discovery terminates its one-shot helper or AppleScript subprocess. Browser sessions retain their process and tab references: cancelled queued scans are removed, while an already active response is consumed before the next command starts. Companion cancellation closes only that request's socket, leaving the browser-owned native messaging host running.
 

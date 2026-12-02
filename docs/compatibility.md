@@ -8,12 +8,17 @@
 | Intel helper slices       | x86_64 slice present in the locally built universal helper                               | Execution on an Intel Mac                                         |
 | Other macOS versions      | Helpers compile with a macOS 13.0 deployment target and guard newer activation APIs      | Full window/tab and permission workflows on each claimed version  |
 | Search 1.0.23             | Two same-size windows, Space sections, same-Space and cross-Space selection in Raycast   | Multiple profiles                                                 |
+| Zen 1.24.3b sidebar       | Search by Space and tab title in Raycast, with the companion and bridge absent           | Other Zen versions and sidebar layouts                            |
 | Firefox companion 1.0.1   | Live search/focus, restart, moved/closed-tab rejection, repair, removal/re-enable passed | Clean-account first installation; version upgrade                 |
 | Zen companion 1.0.1       | Installed XPI hash matches pin; live URL search and restart/reconnection passed          | Clean-account first installation, version upgrade, repair/removal |
-| Zen workspace bridge      | Zen 1.24.3b scratch-profile grouping and switching, 1.24.1b daily-profile switching       | Daily-profile grouping with a signed 1.0.4 build, private windows |
+| Zen workspace bridge      | Zen 1.24.3b scratch-profile grouping and switching, 1.24.1b daily-profile switching      | Daily-profile grouping with a signed 1.0.4 build, private windows |
 | Windows / Linux           | Not supported                                                                            | No support claimed                                                |
 
 Raycast's own system requirement also applies and can be newer than the helpers' deployment target. Do not advertise a minimum supported macOS version based solely on a compiler target.
+
+### Store update candidate (2026-12-02)
+
+At `b7c60bb`, all 358 regression tests passed. A copy of the Store export outside the checkout passed a fresh Node 24 dependency installation, Raycast distribution build, typecheck and lint. The generated helper ran on Apple Silicon and contained both arm64 and x86_64 slices. The arm64 slice passed ad hoc signature verification. The local x86_64 slice was unsigned. Execution on Intel hardware and installation of this update from the Store remain unverified.
 
 ### Zen empty windows (2026-12-01)
 
@@ -49,7 +54,7 @@ Companion 1.0.3 now reports its actual active-tab URL, including the pending URL
 
 All 321 regressions, typecheck, Raycast build, lint, universal native verification, Store verification, companion/source packaging and companion lint passed. Nine added regressions cover active/pending URL reporting, absent active selection, both browser adapters with new and legacy companions, and nested refresh cancellation through the installed Raycast promise lifecycle. The original multi-window pairing reproduction also passes with another independently verified focused window present.
 
-In the rebuilt local Raycast extension, Chrome's existing window list opened its nested tab page. Refresh followed immediately by Back restored the parent window list without an error. The installed source map matched the changed browser-view and reconciliation sources. No browser tabs were opened, closed or selected. The new active-URL metadata is covered by production companion/adapter regressions; its signed browser upgrade remains untested. Companion 1.0.3 remains an unsigned candidate, and the production download stays pinned to 1.0.1.
+In the rebuilt local Raycast extension, Chrome's existing window list opened its nested tab page. Refresh followed immediately by Back restored the parent window list without an error. The installed source map matched the changed browser-view and reconciliation sources. No browser tabs were opened, closed or selected. Production companion/adapter regressions covered the new active-URL metadata. At the time of this check, 1.0.3 was an unsigned candidate and the download was pinned to 1.0.1. See the [subsequent 1.0.3 release](#companion-103-release-and-shared-refresh-hooks-2026-11-18).
 
 ### Search ordering (2026-11-17)
 

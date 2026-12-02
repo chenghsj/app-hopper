@@ -16,6 +16,9 @@ The available observations about an application's windows, including their sourc
 **Browser snapshot**:
 The browser windows, tabs and counts associated with one observation of that browser's native windows.
 
+**Browser Space**:
+A named group of tabs in Search or Zen. App Hopper can use the Space name to find tabs. The **By Space** arrangement in the main list groups apps by macOS desktop.
+
 **Companion**:
 The optional browser extension shared by Firefox and Zen that supplies live background tab information.
 

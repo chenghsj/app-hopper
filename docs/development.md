@@ -17,14 +17,15 @@ GitHub release downloads contain the Firefox/Zen companion, not a packaged Rayca
 
 ## Project layout
 
-| Directory    | Contents                                                                   |
-| ------------ | -------------------------------------------------------------------------- |
-| `src/`       | Raycast commands, window search/focus, and browser adapters.               |
-| `companion/` | Shared Firefox/Zen companion and Zen workspace bridge.                     |
-| `assets/`    | Extension icon, Swift helper sources, and companion release configuration. |
-| `scripts/`   | Native builds, packaging, verification, and local setup tools.             |
-| `tests/`     | Regression tests and native/browser fixtures.                              |
-| `docs/`      | Setup, compatibility, and release guides.                                  |
+| Directory                  | Contents                                                                  |
+| -------------------------- | ------------------------------------------------------------------------- |
+| `src/`                     | Raycast commands, window search/focus, and browser adapters.              |
+| `companion/`               | Shared Firefox/Zen companion and Zen workspace bridge.                    |
+| `assets/`                  | Extension icon and pinned companion release configuration.                |
+| `swift/app-hopper-native/` | Swift native helper sources, package manifest, and resolved dependencies. |
+| `scripts/`                 | Native builds, packaging, verification, and local setup tools.            |
+| `tests/`                   | Regression tests and native/browser fixtures.                             |
+| `docs/`                    | Setup, compatibility, and release guides.                                 |
 
 ## Local checks
 
@@ -134,7 +135,7 @@ Add the changed TypeScript/Swift source, Swift dependency lockfile, listing file
 
 The export contains the Raycast source, runtime assets, screenshots, build/lint configuration, the Swift package and its dependency lockfile. Companion sources, tests, release/signing tools, agent instructions, the per-extension license file, and other development documents remain in this source repository. Links to omitted guides point here. The exported manifest retains only working extension/build commands, and its lockfile is pruned offline to remove companion-only development dependencies without changing the source lockfile.
 
-When ready, commit the changes and run `npm run publish`. This prepares the directory again and runs the Raycast CLI from `dist/store/`, so the submitted files use the same exclusions. The CLI creates a PR for Raycast review; approval and a downloaded clean-install check remain separate from local verification. `prepare:store` alone does not publish or open a PR.
+When ready, commit the changes and push the linked guides to this repository’s `main` branch so readers of the Store README can open the matching instructions. Run `npm run publish` to prepare the directory again and open a Raycast review PR from `dist/store/`. After approval, check a clean installation from the Store.
 
 ## CI
 

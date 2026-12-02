@@ -1,10 +1,14 @@
 # Zen integration
 
-The optional Zen companion supplies live tab titles, URLs and IDs through WebExtension APIs, even when Compact Mode hides the sidebar. Tab activation uses the browser's tab ID, not an Accessibility index. Private-window access remains off unless explicitly granted in Zen.
+## Cross-Space search with Accessibility
+
+With Raycast’s Accessibility permission, App Hopper reads Space names and tab titles from Zen’s sidebar. Keep the sidebar and its Space buttons visible, then search for a Space name or tab title. Press **Return** on a result to switch Spaces and select the tab. This works without installing the companion or workspace bridge.
+
+Hidden controls or ambiguous Space names can prevent discovery. The optional companion supplies URLs for the tabs Zen exposes, even when Compact Mode hides the sidebar. App Hopper keeps the companion’s tab IDs and adds sidebar Space names when it can identify the tabs. Same-title tabs with ambiguous matches remain searchable by their URLs. Zen controls private-window access for each profile.
 
 ## Setup
 
-Open **App Hopper**, select Zen, then press **⌘K** and choose **Set up Zen Integration**. A configured signed release provides **Enable Zen Integration**, signature-checked installation in Zen, version checks, update, repair and removal. Firefox and Zen use the same companion identity and signed XPI. The companion detects Zen runtime metadata to select the Zen native host.
+To install the optional companion, open **App Hopper**, select Zen, then press **⌘K** and choose **Set up Zen Integration → Enable Zen Integration**. Confirm installation in Zen, return to Raycast and choose **Check Connection**, then refresh the tab list. Firefox and Zen use the same signed XPI. Each browser connects to its own native host.
 
 The shared signed companion 1.0.3 is available from the [GitHub Release](https://github.com/chenghsj/app-hopper/releases/tag/companion-v1.0.3), with URL and SHA-256 pinned in `assets/companion-integration.json`. **Prepare Local Helper** registers the native host without installing an add-on.
 
@@ -14,7 +18,7 @@ For development, run `npm run build:zen`, prepare the local helper, then load `d
 
 Before uninstalling App Hopper, open **App Hopper** in Raycast, press **⌘K** on any app, and choose **Remove All Browser Integrations** to clean up Firefox and Zen with one confirmation. For Zen alone, open **Set up Zen Integration** and choose **Remove Zen Integration Completely**.
 
-The command removes App Hopper’s workspace bridge from the selected Zen installation, unregisters its native host, and asks connected companions that support self-removal to uninstall. It stops the helpers and clears their sockets and cached downloads. Unrelated files and Firefox installations are preserved. Restart Zen to unload a workspace bridge that was active.
+The Zen-only action removes App Hopper’s workspace bridge from the selected Zen installation. The combined action also checks the default Zen installation and copies Raycast detects, and cleans up Firefox’s integration. For each selected browser, App Hopper unregisters its native host, asks connected companions that support self-removal to uninstall, stops the helpers and clears cached downloads. Restart Zen when the cleanup report asks you to unload the bridge.
 
 For an older companion such as 1.0.3, or a profile that was closed or disconnected during cleanup, open that profile’s **about:addons** and remove **App Hopper Companion**. If you loaded the development companion temporarily over an installed copy, check **about:addons** in the same profile after self-removal and remove the restored copy. Raycast’s built-in **Uninstall** does not run these steps.
 
@@ -51,12 +55,6 @@ On 2026-11-15, the installed companion 1.0.1 automatically reconnected after its
 
 Two subsequent normal quit/relaunch cycles also automatically reconnected companion 1.0.1 through the generated executable, each with two windows and ten tabs. The second preserved the exact URL set; the first had an unresolved URL-digest difference and is not treated as an unchanged-URL pass. See the [browser-restart record](compatibility.md#zen-browser-restart-2026-11-15) for the evidence and limits.
 
-## Cross-Space search with Accessibility
-
-With Raycast’s Accessibility permission, App Hopper automatically reads Space names and tab titles from Zen’s visible sidebar. Keep the sidebar and its Space buttons visible, then search App Hopper for a Space name or tab title. This works without the companion or a workspace bridge.
-
-Selecting a background tab switches to its Space and verifies that Zen selected the requested tab. A hidden sidebar or ambiguous Space names can prevent discovery. When the companion supplies URLs without Space names, App Hopper keeps its tab IDs and adds a sidebar Space name where the tab can be identified. Same-title tabs with ambiguous matches remain searchable by their companion URLs.
-
 On 2026-12-01, a clean Zen 1.24.3b profile with the sidebar visible exposed four test tabs across **AX Orchard** and **AX Harbor**. The profile had no companion and the browser had no workspace bridge. From Raycast’s App Hopper search, selecting the result for `AX Harbor Beacon` opened the Beacon test page in Harbor. Selecting the result for `AX Orchard Plum` switched back to the Plum test page in Orchard. Both checks verified the destination URL.
 
 ## Local cross-workspace bridge
@@ -67,7 +65,7 @@ finish startup and for the companion to connect, handles new windows, and retain
 the companion's private-window permission checks. It patches only this companion's
 window wrappers. Firefox is unaffected.
 
-To browse by Space, use the bridge from this checkout with the development build of companion **1.0.4**. The signed **1.0.3** download can list and activate cross-Space tabs with the bridge but omits their Space metadata. For a local test, build the companion and load it temporarily using the [setup instructions](#setup) after restarting Zen.
+To get Space names from the bridge when the sidebar is hidden, use the bridge from this checkout with development companion **1.0.4**. With the bridge, signed companion **1.0.3** can list and activate cross-Space tabs. Space names on that version come from the visible sidebar. For a local bridge test, restart Zen and load the development companion temporarily using the [setup instructions](#setup).
 
 When a window has tabs in two or more named Spaces, App Hopper shows one section per Space and its tab count. Zen identifies Spaces by ID, so two Spaces with the same name keep separate sections. Essentials and tabs with no known Space appear under **Other Tabs**. A query such as `Work inbox` searches names, titles and URLs across Spaces. Each matching tab keeps its Space label, and clearing the query restores the sections.
 

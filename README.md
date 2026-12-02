@@ -9,7 +9,7 @@ Find and switch between running apps, windows, and browser tabs from Raycast on 
 ## Usage
 
 1. Open **App Hopper** in Raycast.
-2. Search by app name, window title, tab title, or website domain.
+2. Search by app name, window title, tab title, or website domain. For Search and Zen tabs, you can also search by the displayed Space name.
 3. Use **↑ / ↓** to select a result, then press **Return**.
 
 | Selected result | What Return does                                        |
@@ -36,11 +36,12 @@ Closed or replaced targets disappear automatically. If your selected target disa
 
 ## Browser Support
 
-| Browsers                                           | Tab integration                                               |
-| -------------------------------------------------- | ------------------------------------------------------------- |
-| Chrome, Edge, Brave, Vivaldi, Opera, Safari, Orion | Built in; no companion needed.                                |
-| Search                                             | Built-in tab search across named Search Spaces.               |
-| Firefox, Zen                                       | Accessibility fallback; optional companion for live tab URLs. |
+| Browsers                                           | Tab integration                                              |
+| -------------------------------------------------- | ------------------------------------------------------------ |
+| Chrome, Edge, Brave, Vivaldi, Opera, Safari, Orion | Built in; no companion needed.                               |
+| Search                                             | Built-in tab search across named Search Spaces.              |
+| Firefox                                            | Built-in tab access. Optional companion for background URLs. |
+| Zen                                                | Space and tab search through the visible sidebar.            |
 
 Available tabs and URLs depend on the browser and its permissions. Without the Firefox/Zen companion, background tab URLs may be unavailable. Zen's hidden sidebar can also make its tab list unavailable.
 
@@ -58,17 +59,15 @@ App Hopper reads public tabs in the current Space directly from Search and finds
 
 ### Firefox and Zen
 
-Requires Firefox 142 or later, or a compatible Zen version.
+In Zen, keep the sidebar and its Space buttons visible to search by Space name or tab title. Select a result to switch to its Space and tab. This works with Raycast’s Accessibility permission alone. [Zen setup and limitations](docs/zen-integration.md#cross-space-search-with-accessibility)
+
+To search by background URL, install the optional companion in each profile you use. It requires Firefox 142 or later, or a compatible Zen version.
 
 1. Open **App Hopper**, select Firefox or Zen, then press **⌘K** and choose **Set up Firefox Integration** or **Set up Zen Integration**.
 2. Choose **Enable Firefox Integration** or **Enable Zen Integration** and confirm installation in your browser.
 3. Return to App Hopper, choose **Check Connection**, then refresh the tab list.
 
-Install the same companion in each Firefox or Zen profile you use. Private-window access is optional and stays off by default.
-
-App Hopper automatically searches Zen tabs by Space name and tab title when the Zen sidebar and its Space buttons are visible. Selecting a result switches to its Space and selects the tab. The optional companion supplies background URLs. [Zen setup and limitations](docs/zen-integration.md#cross-space-search-with-accessibility).
-
-The optional local workspace bridge can also supply Space names with the development build of companion 1.0.4. See [Zen workspace bridge](docs/zen-integration.md#local-cross-workspace-bridge).
+App Hopper installs the signed companion 1.0.3. Private-window access is optional and stays off by default. For development with Zen’s sidebar hidden, the optional workspace bridge can supply Space names to companion 1.0.4. [Zen workspace bridge](docs/zen-integration.md#local-cross-workspace-bridge)
 
 Before uninstalling App Hopper, press **⌘K** on any app in its main list and choose **Remove All Browser Integrations**. Confirm **Remove Both Integrations** to clean up Firefox and Zen. The results show which profiles need attention and whether to restart Zen. [Firefox removal guide](docs/firefox-integration.md#removal) · [Zen removal guide](docs/zen-integration.md#remove-zen-integration).
 

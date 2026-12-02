@@ -1,5 +1,7 @@
 # CI and companion release automation
 
+For a Raycast Store update, follow the source export and independent build steps in the [distribution guide](development.md#raycast-distribution). Run the companion signing workflow when publishing a new Firefox/Zen XPI.
+
 ## CI
 
 `.github/workflows/ci.yml` runs on pushes to `main`, pull requests and manual dispatch. It uses a standard macOS runner with Node 24. No signing credentials are passed to CI. It compiles the native Swift package through Raycast and builds the extension, checks types/lint/tests, verifies helper artifacts and tracked Store metadata/screenshots, and uploads unsigned companion and reviewer-source ZIPs for seven days. Swift package versions are pinned in `Package.resolved`; generated executables are never committed.
@@ -30,7 +32,7 @@ The Release contains the signed XPI, reviewer source ZIP and SHA256SUMS. The wor
 `scripts/companion-release-artifacts.ts` owns local XPI inspection, release-file preparation and manual pinning. Both paths check identity, version and signature metadata; CI additionally requires the exact built manifest/background and rejects unexpected files. `tests/companion-artifacts.test.ts` exercises both policies with real ZIP fixtures. The workflow continues to own Mozilla submission, GitHub publication, anonymous-download verification and the final Git push.
 
 - Build-only success proves build/lint/workflow behavior; it does not authenticate the Mozilla credentials or prove real signing.
-- If Mozilla requires manual review or the approval wait times out, check the existing submission in the Mozilla Developer Hub. Do not blindly resubmit that same version or start concurrent signing. Download the signed file when it becomes available and follow the manual release instructions in [Firefox integration](firefox-integration.md#release).
+- If Mozilla requires manual review or the approval wait times out, check the existing submission in the Mozilla Developer Hub. Download the signed file when it becomes available, then follow the hosting and pinning steps in [Firefox release preparation](firefox-integration.md#release-preparation).
 - Artifacts, including any returned signed XPI, are retained for 14 days even on later failures. Do not replace an existing published XPI under the same version.
 - If publication succeeds but pinning fails (for example `main` advanced or branch protection blocks the bot push), the Release remains published. Update the shared configuration with `configure:companion-release`, review and commit it; do not rerun signing.
 - Browser installation remains the cryptographic signature verifier. The workflow's file-content and signature-metadata checks do not replace that browser verification.
