@@ -2,23 +2,35 @@
 
 ## Current evidence
 
-| Environment               | Evidence                                                                                 | Remaining acceptance                                              |
-| ------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| macOS 27.2, Apple Silicon | Local Raycast workflows and automated regression suite                                   | Clean user account and downloaded release installation            |
-| Intel helper slices       | x86_64 slice present in the locally built universal helper                               | Execution on an Intel Mac                                         |
-| Other macOS versions      | Helpers compile with a macOS 13.0 deployment target and guard newer activation APIs      | Full window/tab and permission workflows on each claimed version  |
-| Search 1.0.23             | Two same-size windows, Space sections, same-Space and cross-Space selection in Raycast   | Multiple profiles                                                 |
-| Zen 1.24.3b sidebar       | Search by Space and tab title in Raycast, with the companion and bridge absent           | Other Zen versions and sidebar layouts                            |
-| Firefox companion 1.0.1   | Live search/focus, restart, moved/closed-tab rejection, repair, removal/re-enable passed | Clean-account first installation; version upgrade                 |
-| Zen companion 1.0.1       | Installed XPI hash matches pin; live URL search and restart/reconnection passed          | Clean-account first installation, version upgrade, repair/removal |
-| Zen workspace bridge      | Zen 1.24.3b scratch-profile grouping and switching, 1.24.1b daily-profile switching      | Daily-profile grouping with a signed 1.0.4 build, private windows |
-| Windows / Linux           | Not supported                                                                            | No support claimed                                                |
+| Environment                                 | Verified                                                                                  | Still to check                                |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------- |
+| macOS 27.2, Apple Silicon                   | Local Raycast workflows and native helper execution                                       | Clean installation from the Store             |
+| Intel Macs                                  | The build contains an x86_64 helper                                                       | Execution on Intel hardware                   |
+| Search 1.0.23                               | Switch between tabs and Spaces in two same-size windows                                   | Multiple profiles                             |
+| Zen 1.24.3b                                 | Search and switch across Spaces with the sidebar visible and no add-on                    | Other sidebar layouts                         |
+| Firefox and Zen with signed companion 1.0.1 | Background URL search and reconnection after restart                                      | Clean installation and signed-version upgrade |
+| Zen with workspace bridge                   | Cross-Space switching on 1.24.1b and grouping on 1.24.3b with development companion 1.0.4 | Private windows and a signed 1.0.4 build      |
 
-Raycast's own system requirement also applies and can be newer than the helpers' deployment target. Do not advertise a minimum supported macOS version based solely on a compiler target.
+App Hopper is for macOS. The helper targets macOS 13, but the extension also depends on Raycast’s system requirements. Other macOS versions need runtime testing.
 
 ### Store update candidate (2026-12-02)
 
-At `b7c60bb`, all 358 regression tests passed. A copy of the Store export outside the checkout passed a fresh Node 24 dependency installation, Raycast distribution build, typecheck and lint. The generated helper ran on Apple Silicon and contained both arm64 and x86_64 slices. The arm64 slice passed ad hoc signature verification. The local x86_64 slice was unsigned. Execution on Intel hardware and installation of this update from the Store remain unverified.
+At `b7c60bb`, all 358 tests passed. A clean export passed installation, distribution build, typecheck and lint on Node 24. The arm64 helper ran and passed ad hoc signature verification. The local x86_64 slice was unsigned. App Hopper still pins signed companion 1.0.3.
+
+## Before claiming a supported environment
+
+1. Install the Store download in a clean account without developer tools. Check startup, Accessibility and Automation prompts, and helper execution under normal macOS trust settings.
+2. Switch between windows and tabs. Include minimized windows, duplicate titles, moved or closed tabs, and a browser installed outside `/Applications`.
+3. Check Space labels across displays and full-screen windows. Repeat on each macOS version and Mac architecture you claim to support.
+
+## Earlier checks
+
+<details>
+<summary>Browser versions, test scenarios and results from November and December 2026</summary>
+
+### Zen sidebar search (2026-12-01)
+
+In a clean Zen 1.24.3b profile with no companion or bridge, Raycast found four test tabs across AX Orchard and AX Harbor. Selecting the Harbor Beacon result and then Orchard Plum switched Spaces in both directions. Each destination URL matched the selected tab.
 
 ### Zen empty windows (2026-12-01)
 
@@ -241,16 +253,4 @@ A read-only local comparison changed only helper queue sharing against the same 
 - Unknown Space values remain hidden. Space discovery and some AX window discovery use private macOS APIs, so compatibility must be checked after macOS/browser updates. Full-screen windows and multiple displays require explicit acceptance checks.
 - All browsers display the reported tab title verbatim, including any pin, group, or memory-usage text supplied by the browser. App Hopper adds no pin or group accessories. Search and focus retain the same original title.
 
-## Before claiming a supported environment
-
-Use a clean user account or another Mac; do not copy this developer account's permissions or helper caches.
-
-1. Install the actual downloaded release with no Command Line Tools installed. Confirm startup makes no compiler request and every bundled helper can run under the system's normal trust policy.
-2. Test missing Accessibility permission, user-granted permission, **Check Again**, and reopening the command. Check Automation prompts for the System Events and browser fallbacks.
-3. Test running, minimized, hidden, and windowless apps; single and multiple windows; duplicate-title tabs; moved/closed tabs; and helper/session expiry.
-4. Verify single-window app Space labels, multi-window app omission, per-window/tab labels, and unknown Spaces across multiple displays and full-screen windows.
-5. Install a supported browser outside `/Applications` and verify its icons, navigation, and exact tab focus.
-6. Repeat on each claimed macOS version and on both Intel and Apple Silicon hardware. Rosetta execution alone is not Intel hardware acceptance.
-7. Verify the helpers included in the actual Store download and confirm their execution under the system's normal trust policy. The Store build compiles the submitted Swift package; local checks verify its entry point and architectures, while downloaded Gatekeeper acceptance remains separate. If distributing a separate Developer ID-signed archive, complete its notarization and downloaded-artifact acceptance independently.
-
-Reference: [Apple's notarization workflow](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
+</details>

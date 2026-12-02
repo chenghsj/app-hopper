@@ -1,46 +1,37 @@
-# CI and companion release automation
+# Companion releases
 
-For a Raycast Store update, follow the source export and independent build steps in the [distribution guide](development.md#raycast-distribution). Run the companion signing workflow when publishing a new Firefox/Zen XPI.
+Firefox and Zen share one Mozilla-signed add-on. For a Raycast extension update, follow the [Store submission steps](development.md#raycast-distribution).
 
 ## CI
 
-`.github/workflows/ci.yml` runs on pushes to `main`, pull requests and manual dispatch. It uses a standard macOS runner with Node 24. No signing credentials are passed to CI. It compiles the native Swift package through Raycast and builds the extension, checks types/lint/tests, verifies helper artifacts and tracked Store metadata/screenshots, and uploads unsigned companion and reviewer-source ZIPs for seven days. Swift package versions are pinned in `Package.resolved`; generated executables are never committed.
-
-CI does not grant macOS Accessibility permission or validate live browser UI, installed-extension behavior, Developer ID signing, notarization or Raycast Store acceptance. Those require separate acceptance.
+Pushes to `main` and pull requests run the build, typecheck, lint, tests, and Store source checks on macOS with Node 24. CI saves the unsigned companion ZIP and reviewer source ZIP for seven days.
 
 ## Configure signing
 
-In repository **Settings → Secrets and variables → Actions**, configure:
-
-- `WEB_EXT_API_KEY`: Mozilla JWT issuer.
-- `WEB_EXT_API_SECRET`: Mozilla JWT secret.
-
-These credentials belong to the Mozilla account that owns `app-hopper-firefox@chenghsj`. The workflow exposes them only to the Mozilla signing step; do not put their values in source, inputs or logs. GitHub's built-in token publishes the release and updates the pinned download configuration; no GitHub personal token is required.
+In GitHub **Settings → Secrets and variables → Actions**, set `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` for the Mozilla account that owns `app-hopper-firefox@chenghsj`.
 
 ## Run a release
 
-1. Commit and push a higher `version` in `companion/manifest.json` to `main`; let CI pass.
-2. Open **Actions → Sign and release companion → Run workflow**, on `main`.
-3. Leave **Build only** enabled to validate the current package without signing. Disable it to submit a new version. Leave **Publish GitHub Release** enabled for a full release, or disable it for sign-only testing.
+1. Set `version` in `companion/manifest.json` to an unused version newer than the pinned release. Push to `main` and wait for CI to pass.
+2. Open **Actions → Sign and release companion → Run workflow** and select `main`.
+3. Choose the run mode below.
 
-A signing run rejects versions equal to or older than the configured release, and refuses an existing GitHub Release. It builds with pinned web-ext, submits the extension and matching TypeScript source ZIP using `--channel unlisted`, and waits up to 15 minutes for Mozilla approval. It checks the returned manifest, background bytes, signature metadata and unexpected files before publishing `companion-v<VERSION>` at the triggering commit.
+| Goal                                           | Build only   | Publish GitHub Release |
+| ---------------------------------------------- | ------------ | ---------------------- |
+| Check the package                              | On (default) | Ignored                |
+| Sign and save the XPI as a workflow artifact   | Off          | Off                    |
+| Sign, publish and update App Hopper’s download | Off          | On                     |
 
-The Release contains the signed XPI, reviewer source ZIP and SHA256SUMS. The workflow downloads the XPI without credentials, verifies its checksum, and commits the new URL/version/hash to `assets/companion-integration.json`. Rebuild/distribute App Hopper afterward so its users receive the new pin. The workflow does not publish the Raycast extension, import Apple certificates or perform notarization.
+Signing submits the add-on and matching reviewer source to Mozilla. **A sign-only run uses that version number.** Save the returned XPI to publish the same version later.
+
+A full release publishes the signed XPI, reviewer source ZIP and `SHA256SUMS` under `companion-v<VERSION>`. The workflow verifies the public download, then commits its URL, version and checksum to `assets/companion-integration.json`. Submit a Raycast update to deliver that pin.
 
 ## Failures and recovery
 
-`scripts/companion-release-artifacts.ts` owns local XPI inspection, release-file preparation and manual pinning. Both paths check identity, version and signature metadata; CI additionally requires the exact built manifest/background and rejects unexpected files. `tests/companion-artifacts.test.ts` exercises both policies with real ZIP fixtures. The workflow continues to own Mozilla submission, GitHub publication, anonymous-download verification and the final Git push.
+- **Mozilla approval times out.** Check the existing submission in the Mozilla Developer Hub. When approved, download that submission’s signed XPI.
+- **Signed but unpublished.** Publish the signed XPI at a stable HTTPS URL with its matching reviewer source ZIP and checksums. Sign-only workflow artifacts are kept for 14 days. Pin the public URL with the command below.
+- **Published but the pin failed.** Use the existing release XPI and its public URL to update the pin, then commit and push the result.
 
-- Build-only success proves build/lint/workflow behavior; it does not authenticate the Mozilla credentials or prove real signing.
-- If Mozilla requires manual review or the approval wait times out, check the existing submission in the Mozilla Developer Hub. Download the signed file when it becomes available, then follow the hosting and pinning steps in [Firefox release preparation](firefox-integration.md#release-preparation).
-- Artifacts, including any returned signed XPI, are retained for 14 days even on later failures. Do not replace an existing published XPI under the same version.
-- If publication succeeds but pinning fails (for example `main` advanced or branch protection blocks the bot push), the Release remains published. Update the shared configuration with `configure:companion-release`, review and commit it; do not rerun signing.
-- Browser installation remains the cryptographic signature verifier. The workflow's file-content and signature-metadata checks do not replace that browser verification.
-
-References: [Mozilla web-ext sign](https://extensionworkshop.com/documentation/develop/web-ext-command-reference/#web-ext-sign), [GitHub workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax).
-
-## Sign-only acceptance test
-
-Set **Build only** to false and **Publish GitHub Release** to false. This makes a real Mozilla submission, consumes that manifest version, downloads the signed XPI, and validates its content. The signed package, reviewer source and checksums are saved as the workflow artifact. No GitHub Release is created and the repository download pin is unchanged.
-
-A signed test version cannot be submitted again under the same version number. To publish it afterward, download the verified artifact and publish that same XPI through the manual release flow; do not run the signing submission again.
+```sh
+npm run configure:companion-release -- --xpi /path/to/signed.xpi --url https://example.com/companion.xpi
+```
