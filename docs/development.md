@@ -48,5 +48,5 @@ For Zen Console probes, run `npm run build:privileged` and use the JavaScript in
 
 1. Run the local checks above. Add new source files, listing assets and screenshots to Git. Commit Swift sources and `Package.resolved`.
 2. Run `npm run prepare:store` to export the tracked files to `dist/store/`. If it lists untracked files, add the ones that belong in the release and ignore any local-only files.
-3. Copy `dist/store/` outside the checkout. In that copy, run `npm ci`, `npm run build -- -e dist -o ../output`, and `npm run typecheck`.
+3. Copy `dist/store/` outside the checkout. In that copy, run `npm ci`, `npm run build -- -e dist`, and `npm run typecheck`. Open App Hopper in Raycast and try the changed workflow in that distribution build. [Raycast Store guidelines](https://developers.raycast.com/basics/prepare-an-extension-for-store)
 4. Commit the update and push the linked guides to `main`. From the repository root, run `npm run publish` to open the Raycast Store review PR. After approval, check a clean installation from the Store.

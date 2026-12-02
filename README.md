@@ -21,7 +21,7 @@ Use the dropdown to sort apps by recent use, name, browser type, or macOS Space.
 
 For History, Settings, or a blank tab in Search, **Select Manually in Search** opens its window and Space so you can select the tab there.
 
-**Companion setup and removal** [Firefox guide](docs/firefox-integration.md) · [Zen guide](docs/zen-integration.md)
+For background URLs, select Firefox or Zen, press **⌘K**, and choose its setup action. Choose **Enable Firefox Integration** or **Enable Zen Integration**, confirm in the browser, then choose **Check Connection** in Raycast. [Firefox guide](docs/firefox-integration.md) · [Zen guide](docs/zen-integration.md)
 
 Before uninstalling App Hopper, press **⌘K** on an app in the main list and choose **Remove All Browser Integrations** if you installed either integration.
 
