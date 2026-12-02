@@ -104,8 +104,18 @@ for (const id of ["firefox", "zen"]) {
     ];
     const clicked = event();
     let connections = 0;
+    let uninstalls = 0;
     vm.runInNewContext(companionSource, {
       browser: {
+        management: {
+          getSelf: async () => ({ installType: id === "zen" ? "development" : "normal" }),
+          uninstallSelf: async () => {
+            uninstalls++;
+            // Browser teardown closes the native port before the uninstall promise settles.
+            setImmediate(() => child.stdin.end());
+            await new Promise(() => {});
+          },
+        },
         runtime: {
           id: "app-hopper-firefox@chenghsj",
           getBrowserInfo: async () => ({ name: "Firefox", ...(id === "zen" ? { zen: { version: "1.24" } } : {}) }),
@@ -144,7 +154,6 @@ for (const id of ["firefox", "zen"]) {
       "./firefox-integration": {
         FIREFOX_DIRECTORY: id === "firefox" ? directory : directory + "/unused",
         ZEN_DIRECTORY: id === "zen" ? directory : directory + "/unused",
-        migrateFirefoxHost: async () => {},
       },
       "../windows": {
         queryWindows: async () => nativeWindows,
@@ -189,7 +198,18 @@ for (const id of ["firefox", "zen"]) {
     nativeWindows = [];
     assert.deepEqual(await firefox.getFirefoxWindows(browser), []);
     const closed = once(child, "close");
-    await firefox.disconnectFirefoxBridges(id);
+    const socket = net.createConnection(socketPath);
+    await once(socket, "connect");
+    const wrongBrowser = id === "zen" ? "Firefox" : "Zen";
+    socket.write(JSON.stringify({ command: `uninstall${wrongBrowser}Companion` }) + "\n");
+    const [reply] = await once(socket, "data");
+    assert.match(JSON.parse(reply).error, /Unsupported/);
+    socket.destroy();
+    assert.equal(uninstalls, 0);
+    assert.deepEqual(await firefox.removeCompanionSessions(id), {
+      profiles: { [path.basename(socketPath, ".sock")]: id === "zen" ? "requested-verify" : "requested" },
+    });
+    assert.equal(uninstalls, 1);
     assert.deepEqual(await closed, [0, null]);
     assert.equal(fs.existsSync(socketPath), false);
     assert.equal(stderr, "");
@@ -222,80 +242,82 @@ for (const id of ["firefox", "zen"]) {
   });
 }
 
-test("Firefox migration and removal stop owned legacy helpers without sending commands to Yabai", async (t) => {
-  const home = fs.mkdtempSync("/tmp/ah-old-");
-  const support = path.join(home, "Library/Application Support");
-  const legacy = path.join(support, "raycast-yabai-firefox");
-  const manifestPath = path.join(support, "Mozilla/NativeMessagingHosts/app_hopper.firefox.json");
-  const legacyLauncher = path.join(legacy, "firefox-bridge-1234567890ab");
-  const original = path.resolve("assets/compiled_raycast_swift/app-hopper-native");
-  const executable = (slug: string) =>
-    path.join(home, "extensions", slug, "assets/compiled_raycast_swift/app-hopper-native");
-  const current = executable("app-hopper-window-and-tab-switcher");
-  const previous = executable("app-hopper");
-  for (const file of [current, previous]) {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.copyFileSync(original, file);
-  }
-  fs.mkdirSync(legacy, { recursive: true });
-  fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
-  fs.writeFileSync(
-    manifestPath,
-    JSON.stringify({
-      name: "app_hopper.firefox",
-      path: legacyLauncher,
-      allowed_extensions: ["app-hopper-firefox@chenghsj"],
-      type: "stdio",
+test("Zen cleanup stops legacy companions, removes stale sockets and preserves unrelated files", async (t) => {
+  const directory = fs.mkdtempSync("/tmp/ah-old-zen-");
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const live = path.join(directory, "0123456789abcdef.sock");
+  const stale = path.join(directory, "0000000000000000.sock");
+  const foreign = path.join(directory, "1111111111111111.sock");
+  fs.writeFileSync(foreign, "unrelated regular file");
+  const commands: string[] = [];
+  const server = net.createServer((socket) =>
+    socket.on("data", (chunk) => {
+      const { command } = JSON.parse(chunk.toString());
+      commands.push(command);
+      if (command === "shutdown") {
+        server.close();
+        socket.end('{"data":true}\n');
+      } else {
+        socket.end('{"error":"Unsupported Firefox command"}\n');
+      }
     }),
   );
-  const load = createLoader({
-    "node:os": { homedir: () => home },
-    "swift:../../swift/app-hopper-native": { helperExecutablePath: async () => current },
+  server.listen(live);
+  await once(server, "listening");
+  t.after(() => server.close());
+  // A second filesystem link is left behind when its listening socket closes.
+  const old = net.createServer();
+  const oldPath = path.join(directory, "old.sock");
+  old.listen(oldPath);
+  await once(old, "listening");
+  fs.renameSync(oldPath, stale);
+  const closed = once(old, "close");
+  old.close();
+  await closed;
+  const firefox = createLoader({
+    "./firefox-integration": { ZEN_DIRECTORY: directory, FIREFOX_DIRECTORY: directory + "/unused" },
     "../windows": {},
-  });
-  const integration = load("src/browsers/firefox-integration.ts");
-  const firefox = load("src/browsers/firefox.ts");
-  const args = ["runHelper", JSON.stringify("firefox-bridge"), JSON.stringify(["--directory", legacy])];
-  const oldPackage = spawn(previous, args);
-  oldPackage.stderr.resume();
-  const firstExit = once(oldPackage, "close");
-  let standalone: ReturnType<typeof spawn> | undefined;
-  let foreignRequests = 0;
-  const foreign = net.createServer((socket) => {
-    socket.on("data", () => foreignRequests++);
-  });
-  t.after(async () => {
-    oldPackage.kill();
-    standalone?.kill();
-    if (foreign.listening) await new Promise<void>((resolve) => foreign.close(() => resolve()));
-    fs.rmSync(home, { recursive: true, force: true });
-  });
+  })("src/browsers/firefox.ts");
+  assert.deepEqual(await firefox.removeCompanionSessions("zen"), { profiles: { "0123456789abcdef": "manual" } });
+  assert.deepEqual(commands, ["uninstallZenCompanion", "shutdown"]);
+  assert.deepEqual(fs.readdirSync(directory), [path.basename(foreign)]);
+  assert.deepEqual(await firefox.removeCompanionSessions("zen"), { profiles: {} });
+});
 
-  const oldSocket = await waitForSocket(oldPackage, legacy);
-  const yabaiSocket = path.join(legacy, "abcdef1234567890.sock");
-  foreign.listen(yabaiSocket);
-  await once(foreign, "listening");
-  await integration.migrateFirefoxHost();
-  assert.equal(await integration.isFirefoxHostInstalled(), true);
-  assert.equal(fs.existsSync(oldSocket), false, "migration must close the old package's socket");
-  assert.deepEqual(await firstExit, [0, null]);
-
-  // A standalone helper can remain from an installation migrated by an earlier build.
-  fs.copyFileSync(original, legacyLauncher);
-  await new Promise<void>((resolve) => foreign.close(() => resolve()));
-  standalone = spawn(legacyLauncher, args);
-  standalone.stderr?.resume();
-  const secondExit = once(standalone, "close");
-  const standaloneSocket = await waitForSocket(standalone, legacy);
-  foreign.listen(yabaiSocket);
-  await once(foreign, "listening");
-  await integration.removeFirefoxHost(() => firefox.disconnectFirefoxBridges());
-  assert.equal(fs.existsSync(manifestPath), false);
-  assert.equal(fs.existsSync(standaloneSocket), false, "removal must stop the standalone legacy helper");
-  assert.deepEqual(await secondExit, [0, null]);
-  assert.equal(fs.existsSync(legacyLauncher), true);
-  assert.equal(fs.existsSync(yabaiSocket), true);
-  assert.equal(foreignRequests, 0);
+test("cleanup retains one manual profile across failed shutdowns and a browser restart", async (t) => {
+  const directory = fs.mkdtempSync("/tmp/ah-retry-");
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const server = net.createServer((socket) => {
+    socket.once("data", () => socket.end('{"error":"Unsupported command"}\n'));
+  });
+  server.listen(path.join(directory, "0123456789abcdef.sock"));
+  await once(server, "listening");
+  t.after(() => {
+    if (server.listening) server.close();
+  });
+  const integration = {
+    FIREFOX_DIRECTORY: directory,
+    removeFirefoxHost: (disconnect: () => Promise<void>) => disconnect(),
+  };
+  const load = createLoader({
+    "@raycast/api": {},
+    "../windows": {},
+    "./firefox-integration": integration,
+    "./browsers/firefox-integration": integration,
+  });
+  const { removeBrowserIntegration } = load("src/browser-integration-cleanup.ts");
+  const first = await removeBrowserIntegration("firefox");
+  assert.match(first.error.message, /Restart Firefox/);
+  assert.equal(first.manualProfiles, 1);
+  const retry = await removeBrowserIntegration("firefox", undefined, first);
+  assert.equal(retry.manualProfiles, 1);
+  const closed = once(server, "close");
+  server.close();
+  await closed;
+  const completed = await removeBrowserIntegration("firefox", undefined, retry);
+  assert.equal(completed.error, undefined);
+  assert.equal(completed.manualProfiles, 1);
+  assert.match(completed.message, /Open about:addons/);
 });
 
 test("Firefox companion reconnects after helper installation and toolbar clicks replace an existing connection", async () => {

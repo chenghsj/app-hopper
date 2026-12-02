@@ -18,7 +18,7 @@ const readAsset = (name: string) => {
   const input = /^(?:chromium|webkit|firefox)-ax\.swift$/.test(name)
     ? fs.readFileSync(assetPath("native-window-input.swift"), "utf8").replace("import Foundation\n", "")
     : "";
-  return header + input + "\n" + body.replace(/^  /gm, "").replace(/^(private )?static /gm, "$1");
+  return header + input + "\n" + body.replace(/^ {2}/gm, "").replace(/^(private )?static /gm, "$1");
 };
 const readFixture = (name: string) => fs.readFileSync(fixturePath(name), "utf8");
 

@@ -35,6 +35,16 @@ function storeFile(file: string): boolean {
   return packageFiles.has(file) || ["src", "assets", "metadata", "swift"].includes(parts[0]);
 }
 
+export function verifyStoreTracking(root: string): void {
+  const untracked = execFileSync("git", ["ls-files", "--others", "--exclude-standard", "-z"], { cwd: root })
+    .toString()
+    .split("\0")
+    .filter(storeFile);
+  if (untracked.length) {
+    throw new Error(`Untracked Store files. Add release files to Git or ignore local files:\n${untracked.join("\n")}`);
+  }
+}
+
 /** Retain local links to submitted files; link omitted guides to their canonical source. */
 function storeMarkdown(content: string, file: string, files: Set<string>): string {
   return content.replace(/(\[[^\]\n]*\]\()([^\s)]+)(\))/g, (match, before, target: string, after) => {
@@ -97,6 +107,7 @@ export function prepareStore(root: string): string {
   for (const file of packageFiles) {
     if (!included.has(file)) throw new Error(`Missing tracked Store file: ${file}. Add it to Git before preparing.`);
   }
+  verifyStoreTracking(root);
   rmSync(destination, { recursive: true, force: true });
   for (const file of files) {
     const source = path.join(root, file);

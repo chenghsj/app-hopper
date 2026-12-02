@@ -1,5 +1,10 @@
 import Foundation
 
+enum ZenSpaceAccessibility {
+  static func focus(window: AXUIElement, windowID: CGWindowID, tabID: String, references: TabReferenceStore) throws {
+    preconditionFailure("Ordinary Firefox focus must not switch a Zen Space")
+  }
+}
 func inspectBrowserWindow(_ window: AXUIElement) -> WindowAXContent {
   WindowAXContent(tabButtons: currentTabs, urlBarValue: "https://example.com/same")
 }
@@ -18,4 +23,13 @@ func assertHiddenTabsAreUnavailable() {
   let fields = try! JSONSerialization.jsonObject(with: encoded) as! [String: Any]
   precondition(fields["activeTabUrl"] as? String == "https://example.com/same",
     "Retain the window URL as identity evidence when tab controls are hidden")
+}
+
+func assertZenModeRequiresAnExplicitArgument() throws {
+  currentTabs = [first, second]
+  pageTitle = "zen-spaces"
+  pressed = []
+  let id = makeWindowOutput().tabs[1].id
+  try handleFocus(args: ["Zen", "10", id, pageTitle])
+  precondition(pressed == ["second"])
 }

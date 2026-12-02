@@ -33,6 +33,44 @@ try {
     }
     const startupObserver = { observe: start };
     Services.obs.addObserver(startupObserver, "browser-delayed-startup-finished");
+    function addSpaceNames(wrapper: ZenWindowWrapper, manager: ZenWorkspaceManager, extension: ZenExtension) {
+      const original = wrapper.convert;
+      if (
+        typeof original !== "function" ||
+        typeof manager.getWorkspaces !== "function" ||
+        typeof extension.tabManager.get !== "function"
+      )
+        return;
+      const previous = Object.getOwnPropertyDescriptor(wrapper, "convert");
+      const convert: ZenWindowWrapper["convert"] = function (info) {
+        const result = original.call(wrapper, info);
+        if (!result.tabs?.length) return result;
+        // Workspace metadata can be unavailable while a window is starting up.
+        try {
+          const spaces = new Map(manager.getWorkspaces().map((space) => [space.uuid, space.name]));
+          const hasActiveSpace = spaces.has(manager.activeWorkspace);
+          result.tabs = result.tabs.filter((tab) => {
+            const native = extension.tabManager.get(tab.id, null)?.nativeTab;
+            if (!native || native.hasAttribute("zen-essential")) return true;
+            const id = native.getAttribute("zen-workspace-id");
+            // Window Sync can leave a copy owned by a different window's Space outside this sidebar.
+            if (hasActiveSpace && id && !spaces.has(id) && !native.hasAttribute("zen-glance-tab")) return false;
+            const name = spaces.get(id);
+            if (id && name?.trim()) tab.appHopperSpace = { id, name };
+            return true;
+          });
+        } catch (error) {
+          reportError(error);
+        }
+        return result;
+      };
+      Object.defineProperty(wrapper, "convert", { value: convert, configurable: true });
+      return () => {
+        if (wrapper.convert !== convert) return;
+        if (previous) Object.defineProperty(wrapper, "convert", previous);
+        else Reflect.deleteProperty(wrapper, "convert");
+      };
+    }
     function install() {
       for (const win of Services.wm.getEnumerator("navigator:browser")) {
         const manager = win.gZenWorkspaces;
@@ -43,6 +81,7 @@ try {
         if (patches.some((p) => p.wrapper === wrapper)) continue;
         const previous = Object.getOwnPropertyDescriptor(wrapper, "getTabs");
         const replacement = function* () {
+          if (!extension.canAccessWindow(win)) return;
           for (const nativeTab of manager.allStoredTabs) {
             if (nativeTab.hasAttribute("zen-empty-tab")) continue;
             const tab = extension.tabManager.getWrapper(nativeTab);
@@ -50,7 +89,9 @@ try {
           }
         };
         Object.defineProperty(wrapper, "getTabs", { value: replacement, configurable: true });
-        patches.push({ wrapper, previous, replacement });
+        const patch: ZenTabPatch = { wrapper, previous, replacement };
+        patches.push(patch);
+        patch.restoreSpaceNames = addSpaceNames(wrapper, manager, extension);
       }
     }
     globalThis.appHopperZenBridge = {
@@ -58,7 +99,8 @@ try {
         stopped = true;
         if (timer !== undefined) clearInterval(timer);
         Services.obs.removeObserver(startupObserver, "browser-delayed-startup-finished");
-        for (const { wrapper, previous, replacement } of patches) {
+        for (const { wrapper, previous, replacement, restoreSpaceNames } of patches) {
+          restoreSpaceNames?.();
           if (wrapper.getTabs !== replacement) continue;
           if (previous) Object.defineProperty(wrapper, "getTabs", previous);
           else delete wrapper.getTabs;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { EventEmitter } from "node:events";
-import type { BrowserWindow, BrowserConfig } from "../src/browsers/types";
+import type { BrowserTab, BrowserWindow, BrowserConfig } from "../src/browsers/types";
 import createLoader from "./load-ts.ts";
 
 const session = "abcdef1234567890";
@@ -50,6 +50,64 @@ function nativeWindows(appName: string, windows: BrowserWindow[]) {
     "has-ax-reference": true,
   }));
 }
+
+const { reconcileFirefoxWindows } = createLoader({})("src/browsers/firefox-reconciliation.ts");
+const owner = { pid: 123, launchedAt: 1000 };
+const emptyZen: BrowserWindow = { id: `${session}:3`, title: "", tabs: [], browserProcess: owner };
+const emptyAX: BrowserWindow = { ...unavailableWindow("156"), browserProcess: owner };
+const populatedZen: BrowserWindow = {
+  id: `${session}:5`,
+  browserProcess: owner,
+  title: "ChatGPT",
+  tabs: ["YouTube", "Settings", "ChatGPT"].map((title, i) => ({
+    id: `${session}:${i + 10}`,
+    title,
+    url: "",
+    workspace: i < 2 ? "Space" : "test",
+  })),
+};
+const populatedAX = { ...unavailableWindow("155", "ChatGPT"), browserProcess: owner };
+
+test("Zen pairs the remaining empty window after matching the populated window, independent of list order", () => {
+  for (const native of [
+    [populatedAX, emptyAX],
+    [emptyAX, populatedAX],
+  ]) {
+    const windows: BrowserWindow[] = reconcileFirefoxWindows([emptyZen, populatedZen], native, 2, "zen");
+    assert.deepEqual(
+      windows.map((window) => [window.id, window.nativeWindowId, window.tabs.length, window.tabListUnavailable]),
+      [
+        [emptyZen.id, emptyAX.id, 0, false],
+        [populatedZen.id, populatedAX.id, 3, false],
+      ],
+    );
+    assert.deepEqual(windows[1].tabs, populatedZen.tabs);
+  }
+});
+
+test("an empty Zen window cannot claim a conflicting, unowned or unaccounted-for native window", () => {
+  const companions = [emptyZen, populatedZen];
+  for (const extra of [
+    { ...emptyAX, title: "Private page" },
+    { ...emptyAX, activeTabUrl: "https://example.org" },
+    { ...emptyAX, tabs: populatedZen.tabs, tabListUnavailable: false },
+    { ...emptyAX, browserProcess: undefined },
+    { ...emptyAX, browserProcess: { ...owner, launchedAt: 2000 } },
+  ]) {
+    assert.equal(reconcileFirefoxWindows(companions, [populatedAX, extra], 2, "zen").length, 3);
+  }
+  const native = [populatedAX, emptyAX];
+  assert.equal(reconcileFirefoxWindows(companions, native, 3, "zen").length, 3);
+  assert.equal(reconcileFirefoxWindows(companions, [...native, { ...emptyAX, id: "157" }], 3, "zen").length, 4);
+  assert.equal(reconcileFirefoxWindows(companions, native, 2, "firefox").length, 3);
+});
+
+test("two indistinguishable empty Zen windows appear once each without guessing their macOS Spaces", () => {
+  const companions = [emptyZen, { ...emptyZen, id: `${session}:6` }];
+  const native = [{ ...emptyAX, id: "157", space: 3 }, emptyAX];
+  const windows: BrowserWindow[] = reconcileFirefoxWindows(companions, native, 2, "zen");
+  assert.deepEqual(windows, companions);
+});
 
 for (const [appName, title] of [
   ["Firefox", "Mozilla Firefox"],
@@ -273,6 +331,70 @@ test("schemeless addresses with absolute URLs in queries and fragments reconcile
       assert.deepEqual(await firefox.getFirefoxSummary(browser, native), { windows: 1, tabs: 1 });
     }
   }
+});
+
+test("Zen preserves companion IDs and duplicate titles when only the sidebar reports Spaces", async () => {
+  const bridge = [
+    {
+      ...companionWindow(),
+      tabs: [
+        { id: 11, title: "Inbox", url: "https://example.com/work" },
+        { id: 12, title: "Inbox", url: "https://example.com/home" },
+        { id: 13, title: "Project", url: "https://example.com/project" },
+      ],
+    },
+  ];
+  const sidebar = [
+    { id: "ax-1", title: "Inbox", url: "", workspace: "Personal" },
+    { id: "ax-3", title: "Project", url: "", workspace: "Work" },
+    { id: "ax-4", title: "Local", url: "", workspace: "Work" },
+  ];
+  const ax = [{ ...unavailableWindow("155", "Current page"), workspaceTabs: sidebar }];
+  const loadTabs = async () =>
+    (await adapter(bridge, ax).getFirefoxWindows({ appName: "Zen" }, nativeWindows("Zen", ax)))[0].tabs;
+  const expected = bridge[0].tabs.map((tab) => ({ ...tab, id: `${session}:${tab.id}` }));
+  assert.deepEqual(await loadTabs(), [
+    ...expected.slice(0, 2),
+    { ...expected[2], workspace: "Work" },
+    { ...sidebar[2], id: "zen-space:ax-4" },
+  ]);
+  sidebar.push({ id: "ax-2", title: "Inbox", url: "example.com/work", workspace: "Work" });
+  assert.deepEqual(await loadTabs(), [
+    { ...expected[0], workspace: "Work" },
+    { ...expected[1], workspace: "Personal" },
+    { ...expected[2], workspace: "Work" },
+    { ...sidebar[2], id: "zen-space:ax-4" },
+  ]);
+});
+
+test("two same-title Zen sidebar tabs count twice and the ambiguous companion ID stays searchable by URL", async () => {
+  const bridge = [{ ...companionWindow(), tabs: [{ id: 11, title: "Inbox", url: "https://mail.example/one" }] }];
+  const sidebar = ["Work", "Personal"].map((workspace, i) => ({ id: `ax-${i}`, title: "Inbox", workspace, url: "" }));
+  const ax = [{ ...unavailableWindow("155", "Current page"), workspaceTabs: sidebar }];
+  const zen = { id: "zen", appName: "Zen", engine: "firefox" };
+  const native = nativeWindows("Zen", ax);
+  const adapterUnderTest = adapter(bridge, ax);
+  const [window] = await adapterUnderTest.getFirefoxWindows(zen, native);
+  assert.deepEqual(
+    window.tabs.map((tab: { workspace: string }) => tab.workspace),
+    ["Work", "Personal"],
+  );
+  assert.equal((await adapterUnderTest.getFirefoxSummary(zen, native)).tabs, 2);
+  const app = { id: "Zen", name: "Zen", windows: [], pids: [] };
+  const { searchApplications, searchBrowserWindows, resolveSearchResult } = createLoader({})("src/search-results.ts");
+  assert.equal(searchBrowserWindows([window], "Zen", "Inbox").length, 2);
+  assert.equal(searchApplications([app], "Inbox", { zen: [window] }, {}).length, 2);
+  const [match] = searchApplications([app], "mail.example", { zen: [window] }, {});
+  assert.equal(match.tab.id, `${session}:11`);
+  assert.equal(resolveSearchResult(match, [app], { zen: [window] }, {}).tab.id, match.tab.id);
+  bridge[0].tabs.push({ id: 12, title: "Inbox", url: "https://personal.example/inbox" });
+  const [both] = await adapter(bridge, ax).getFirefoxWindows(zen, native);
+  assert.deepEqual(
+    both.tabs.map((tab: BrowserTab) => tab.workspace),
+    ["Work", "Personal"],
+  );
+  assert.equal(searchBrowserWindows([both], "Zen", "Work Inbox")[0].tab.id, "zen-space:ax-0");
+  assert.equal(searchApplications([app], "personal.example", { zen: [both] }, {})[0].tab.id, `${session}:12`);
 });
 
 test("multiple native windows cannot claim the same companion URL", async () => {

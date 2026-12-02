@@ -75,6 +75,25 @@ function fixture(queries: Record<string, MockValue> = {}, cached?: MockValue) {
   return { search, writes, updates, unsubscribe, hook, toasts };
 }
 
+test("a new Search helper session publishes only freshly listed tab handles", async () => {
+  const searchWindow = { ...native, app: "Search" };
+  const previous = [{ ...tabs[0], tabs: [{ ...tabs[0].tabs[0], id: "expired" }] }];
+  const { search } = fixture(
+    { queryWindows: async () => [searchWindow] },
+    {
+      ...emptyWindowData(),
+      windows: [searchWindow],
+      browserTabs: { search: previous, firefox: tabs },
+      browserCounts: { search: { windows: 1, tabs: 1 } },
+    },
+  );
+  const cold = search.getSnapshot().data;
+  assert.deepEqual(cold.browserTabs, { firefox: tabs });
+  assert.deepEqual(cold.browserCounts.search, { windows: 1, tabs: 1 });
+  await search.refresh();
+  assert.deepEqual(search.getSnapshot().data.browserTabs.search, tabs);
+});
+
 test("cold and cached searches publish native windows before tabs, then commit exactly once", async () => {
   for (const cached of [undefined, { ...emptyWindowData(), windows: [native] }]) {
     const browser = deferred<MockValue[]>();

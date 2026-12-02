@@ -2,14 +2,15 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { verifyStoreMetadata } from "./store-metadata.ts";
+import { verifyStoreTracking } from "./store-package.ts";
 
 const root = path.resolve(__dirname, "..");
+verifyStoreTracking(root);
 const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: root }).toString().split("\0").filter(Boolean);
 const required = [
   ...verifyStoreMetadata(root),
   "swift/app-hopper-native/Package.swift",
   "swift/app-hopper-native/Package.resolved",
-  ...tracked.filter((file) => file.startsWith("swift/") && file.endsWith(".swift")),
 ];
 execFileSync("git", ["ls-files", "--error-unmatch", "--", ...new Set(required)], { cwd: root, stdio: "pipe" });
 for (const file of tracked.filter((file) => file.startsWith("assets/"))) {

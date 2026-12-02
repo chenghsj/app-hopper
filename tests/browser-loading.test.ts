@@ -28,7 +28,7 @@ test("opening a browser shows root tabs immediately while its live query is pend
   });
   const target = findAll(parent.render(), (node) => node.props.title === "Show Browser Tabs and Windows")[0].props
     .target;
-  let result: MockValue;
+  let result: MockValue = undefined;
   let query: () => Promise<unknown>;
   const child = renderer(
     {},

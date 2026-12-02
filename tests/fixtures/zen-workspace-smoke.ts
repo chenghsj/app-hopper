@@ -32,6 +32,7 @@ Services.obs.addObserver(
             JSON.stringify({
               workspace: manager.activeWorkspace,
               firstWorkspace,
+              firstWorkspaceName: manager.getWorkspaces().find((space) => space.uuid === firstWorkspace)?.name,
               secondWorkspace: secondWorkspace.uuid,
               selected: win.gBrowser.selectedBrowser.currentURI.spec,
               tabs: Array.from(manager.allStoredTabs)

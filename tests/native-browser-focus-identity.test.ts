@@ -15,6 +15,7 @@ test("native window identity requires stable focus and the same process generati
       `var scenario = "stable"
     var focusReads = 0
     var ownerReads = 0
+    func addZenSpaceTabs(to output: inout BrowserWindowOutput, window: AXUIElement, id: CGWindowID) {}
     func AXIsProcessTrusted() -> Bool { true }
     func focusedWindowId(pid: Int32) -> CGWindowID? {
       focusReads += 1

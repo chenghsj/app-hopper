@@ -73,7 +73,20 @@ test("Store export preserves current source and its Swift package while excludin
   write("local-notes.md", "Untracked draft");
   write("node_modules/local", "Dependency");
   write("dist/store/stale.txt", "Old export");
+  const newSources = ["src/views/zen.tsx", "swift/app-hopper-native/Sources/search.swift"];
+  for (const file of newSources) write(file, "// New source");
+  assert.throws(
+    () => prepareStore(root),
+    (error: Error) => {
+      assert.match(error.message, /Untracked Store files/);
+      for (const file of newSources) assert(error.message.includes(file));
+      return true;
+    },
+  );
+  assert.equal(readFileSync(path.join(root, "dist/store/stale.txt"), "utf8"), "Old export");
+  execFileSync("git", ["add", "--", ...newSources], { cwd: root });
   const destination = prepareStore(root);
+  for (const file of newSources) assert.equal(readFileSync(path.join(destination, file), "utf8"), "// New source");
   assert.equal(readFileSync(path.join(destination, "src/app-hopper.tsx"), "utf8"), "Current source");
   assert.equal(
     readFileSync(path.join(destination, "README.md"), "utf8"),

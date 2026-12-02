@@ -39,11 +39,22 @@ Closed or replaced targets disappear automatically. If your selected target disa
 | Browsers                                           | Tab integration                                               |
 | -------------------------------------------------- | ------------------------------------------------------------- |
 | Chrome, Edge, Brave, Vivaldi, Opera, Safari, Orion | Built in; no companion needed.                                |
+| Search                                             | Built-in tab search across named Search Spaces.               |
 | Firefox, Zen                                       | Accessibility fallback; optional companion for live tab URLs. |
 
 Available tabs and URLs depend on the browser and its permissions. Without the Firefox/Zen companion, background tab URLs may be unavailable. Zen's hidden sidebar can also make its tab list unavailable.
 
 See the [compatibility guide](docs/compatibility.md) for tested environments and known limitations.
+
+### Search browser
+
+Select **Search** in App Hopper and press **Return** to browse its tabs across windows.
+
+- **Browse.** Each named Search Space has a section with its tab count. Choose **Show Tabs** on a tab to browse just its window.
+- **Search.** Type a Space name, tab title, or domain. For example, use `Work inbox` to look for your inbox in the **Work** Space. Results are ranked by relevance, with the Space name beside each tab. Clear the search to see the sections again.
+- **Switch.** Select a result and press **Return**. App Hopper raises its window, switches Spaces when necessary, and selects the tab. It can temporarily open a hidden sidebar or tab bar. Allow Raycast to automate Search if macOS asks. For History, Settings and blank tabs, **Select Manually in Search** brings the owning window and Space forward. Select the tab there. Ambiguous matches and empty split panes also require manual selection.
+
+App Hopper reads public tabs in the current Space directly from Search and finds background Spaces in the running window’s saved session. Search identifies tabs by their content, so closing a tab and reopening the same title and URL between refreshes can keep the same result. The **By Space** option in App Hopper’s main list groups apps by macOS desktop.
 
 ### Firefox and Zen
 
@@ -55,7 +66,11 @@ Requires Firefox 142 or later, or a compatible Zen version.
 
 Install the same companion in each Firefox or Zen profile you use. Private-window access is optional and stays off by default.
 
-Searching across all **Zen Spaces** requires a [separate local bridge](docs/zen-integration.md#local-cross-workspace-bridge). It changes Zen's startup files, requires a restart, and may need reinstalling after a Zen update. Zen Spaces are separate from the macOS Spaces used by **By Space** sorting.
+App Hopper automatically searches Zen tabs by Space name and tab title when the Zen sidebar and its Space buttons are visible. Selecting a result switches to its Space and selects the tab. The optional companion supplies background URLs. [Zen setup and limitations](docs/zen-integration.md#cross-space-search-with-accessibility).
+
+The optional local workspace bridge can also supply Space names with the development build of companion 1.0.4. See [Zen workspace bridge](docs/zen-integration.md#local-cross-workspace-bridge).
+
+Before uninstalling App Hopper, press **⌘K** on any app in its main list and choose **Remove All Browser Integrations**. Confirm **Remove Both Integrations** to clean up Firefox and Zen. The results show which profiles need attention and whether to restart Zen. [Firefox removal guide](docs/firefox-integration.md#removal) · [Zen removal guide](docs/zen-integration.md#remove-zen-integration).
 
 For troubleshooting, updates, and removal, see the [Firefox guide](docs/firefox-integration.md) or [Zen guide](docs/zen-integration.md).
 

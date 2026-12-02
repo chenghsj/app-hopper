@@ -22,12 +22,12 @@ test("Opera list and focus reach its deep tab strip and preserve the exact tab a
       types,
       "private let tabReferences = TabReferenceStore()",
       ...functions.map((name) => swiftFunction(source, name).split("\nprivate let tabReferences")[0]),
-      `try handleList(args: ["Opera", "[{\\\"id\\\":10,\\\"pid\\\":20,\\\"space\\\":2,\\\"title\\\":\\\"Same\\\"}]"])
+      `try handleList(args: ["Opera", "[{\\"id\\":10,\\"pid\\":20,\\"space\\":2,\\"title\\":\\"Same\\"}]"])
     let target = tabReferences.register(windowId: 10, element: operaTabs[1], fallbackIndex: 1)
     tabGroup.children = [operaTabs[2], operaTabs[0], operaTabs[1]]
     try handleFocus(args: ["Opera", "10", target, "Same", "20"])
     precondition(pressed == ["target"], "Reordering same-title tabs must not change the focus target")
-    try handleList(args: ["Google Chrome", "[{\\\"id\\\":10,\\\"pid\\\":20,\\\"title\\\":\\\"Same\\\"}]"])`,
+    try handleList(args: ["Google Chrome", "[{\\"id\\":10,\\"pid\\":20,\\"title\\":\\"Same\\"}]"])`,
     ].join("\n"),
     [
       assetPath("browser-tab-references.swift"),

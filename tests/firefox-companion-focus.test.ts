@@ -15,7 +15,6 @@ for (const appName of ["Firefox", "Zen"]) {
       "./firefox-integration": {
         FIREFOX_DIRECTORY: "/firefox",
         ZEN_DIRECTORY: "/zen",
-        migrateFirefoxHost: async () => {},
       },
       "node:fs/promises": { readdir: async () => [session + ".sock"] },
       "node:net": {

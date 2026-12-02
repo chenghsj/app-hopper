@@ -16,6 +16,39 @@ const native = (id: number, app = "Zen") => ({
   "has-ax-reference": true,
 });
 
+test("Zen keeps identically named Spaces distinct and keeps shared tabs outside them", () => {
+  const window = {
+    id: "10",
+    title: "Zen",
+    tabs: [
+      { id: "11", title: "First", url: "", workspace: "Work", workspaceId: "a" },
+      { id: "12", title: "Second", url: "", workspace: "Work", workspaceId: "b" },
+      { id: "13", title: "Shared", url: "" },
+    ],
+  };
+  const browser = { id: "zen", appName: "Zen", engine: "firefox" };
+  const view = renderer({ browserWindows: [window] }, {}, "src/browser-windows.tsx", "BrowserTabsView", {
+    browser,
+    window,
+  });
+  assert.deepEqual(
+    findAll(view.render(), (node) => node.type === view.ui.List.Section).map((section) => [
+      section.props.title,
+      findAll(section, (node) => node.type === view.ui.List.Item).map((row) => row.props.id),
+    ]),
+    [
+      ["Work", ["11"]],
+      ["Work", ["12"]],
+      ["Other Tabs", ["13"]],
+    ],
+  );
+  view.render().props.onSearchTextChange("work");
+  assert.deepEqual(
+    findAll(view.render(), (node) => node.type === view.ui.List.Item).map((row) => row.props.id),
+    ["11", "12"],
+  );
+});
+
 test("Zen uses Gecko AX with native app scope and a separate companion directory", async () => {
   const calls: string[][] = [];
   const load = createLoader({
@@ -131,4 +164,33 @@ test("hidden Zen tabs stay unknown through adapter, root counts and drill-down g
     assert.match(empty.props.description, /Set up Zen Integration/);
     assert(findAll(tree, (node) => node.props.browserId === "zen").length > 0);
   }
+});
+
+test("Zen lists and focuses AX workspace tabs by default without a companion or saved preference", async () => {
+  const calls: string[][] = [];
+  const id = "10:ax:11111111-1111-1111-1111-111111111111";
+  const load = createLoader({
+    "node:fs/promises": { readdir: async () => [] },
+    "../helpers/browser-helper": {
+      runBrowserHelper: async (_name: string, args: string[]) => {
+        calls.push(args);
+        const tab = { id, title: "Plum", url: "" };
+        return JSON.stringify([
+          { id: "10", title: "Beacon", tabs: [tab], workspaceTabs: [{ ...tab, workspace: "Orchard" }] },
+        ]);
+      },
+    },
+  });
+  const { getFirefoxWindows, focusFirefoxTab } = load("src/browsers/firefox.ts");
+  const zen = { id: "zen", appName: "Zen", engine: "firefox" };
+  const [window] = await getFirefoxWindows(zen, [native(10)]);
+  assert.equal(calls[0].at(-1), "zen-spaces");
+  assert.deepEqual(window.tabs, [{ id: "zen-space:" + id, title: "Plum", url: "", workspace: "Orchard" }]);
+  await focusFirefoxTab("abcd:4", window.tabs[0].id, zen, "Plum", "10");
+  assert.deepEqual(calls[1], ["focus", "Zen", "10", id, "Plum", "zen-spaces"]);
+  await focusFirefoxTab("10", window.tabs[0].id, zen, "Plum");
+  assert.deepEqual(calls[2], calls[1]);
+  await getFirefoxWindows(undefined, [native(20, "Firefox")]);
+  assert.equal(calls[3][1], "Firefox");
+  assert.equal(calls[3].includes("zen-spaces"), false);
 });

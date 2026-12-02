@@ -32,6 +32,59 @@ const items = (view: ReturnType<typeof renderer>, tree: TestNode) =>
 const action = (view: ReturnType<typeof renderer>, row: TestNode, title: string) =>
   findAll(row, (node) => node.type === view.ui.Action && node.props.title === title)[0];
 
+test("the app list opens one cleanup confirmation from any app and displays both browser results", async () => {
+  const title = "Remove All Browser Integrations";
+  const removed: string[] = [];
+  const prompts: string[] = [];
+  let allow = false;
+  let popped = false;
+  const pushed: TestNode[] = [];
+  const mocks = {
+    "@raycast/api": {
+      Alert: { ActionStyle: { Destructive: "destructive" } },
+      confirmAlert: async ({ title }: { title: string }) => {
+        prompts.push(title);
+        return allow;
+      },
+      useNavigation: () => ({ push: (page: TestNode) => pushed.push(page), pop: () => (popped = true) }),
+    },
+    "./browser-integration-cleanup": {
+      removeBrowserIntegration: async (id: string) => {
+        removed.push(id);
+        return { id, appName: id, message: `Removed ${id} helper`, manualProfiles: 0 };
+      },
+    },
+  };
+  const view = renderer(snapshot([native(1, "ChatGPT"), native(2, "Firefox")]), mocks);
+  const rows = items(view, view.render());
+  for (const row of rows) assert(action(view, row, title));
+  const cleanup = action(view, rows[0], title);
+  assert.notEqual(findAll(rows[0], (node) => node.type === view.ui.Action)[0], cleanup);
+  await cleanup.props.onAction();
+  assert.equal(pushed.length, 0);
+  assert.deepEqual(removed, []);
+  allow = true;
+  await cleanup.props.onAction();
+  assert.deepEqual(prompts, ["Remove Firefox and Zen Integrations?", "Remove Firefox and Zen Integrations?"]);
+  assert.deepEqual(removed, ["firefox", "zen"]);
+  assert.equal(pushed.length, 1);
+  const result = renderer({}, mocks, "src/manage-zen-integration.tsx", "default", pushed[0].props);
+  assert(result.render().props.isLoading);
+  await pushed[0].props.initialCleanup;
+  const completed = result.render();
+  assert.match(completed.props.markdown, /Removed firefox helper/);
+  assert.match(completed.props.markdown, /Removed zen helper/);
+  assert.equal(completed.props.isLoading, false);
+  assert.equal(
+    findAll(completed, (node) => !!node.props.browserId).length,
+    0,
+    "results omit the browser setup actions",
+  );
+  await action(result, completed, "Back").props.onAction();
+  assert(popped);
+  assert.equal(prompts.length, 2);
+});
+
 test("cold loading stays in the list and never claims there are no apps or search results", () => {
   let isLoading = true;
   const view = renderer(snapshot([]), {

@@ -39,7 +39,13 @@ test("Zen companions expose hidden-sidebar URLs, retain unconnected profiles and
                       title,
                       tabs: [
                         { id: 2, title, url: `https://${browser}.example/${session}` },
-                        { id: 3, title: "Background", url: `https://${browser}.example/background` },
+                        {
+                          id: 3,
+                          title: "Background",
+                          url: `https://${browser}.example/background`,
+                          workspaceId: "work-space-id",
+                          workspace: "Development",
+                        },
                       ],
                     },
                   ]
@@ -71,7 +77,6 @@ test("Zen companions expose hidden-sidebar URLs, retain unconnected profiles and
     "./firefox-integration": {
       FIREFOX_DIRECTORY: dirs.firefox,
       ZEN_DIRECTORY: dirs.zen,
-      migrateFirefoxHost: async () => {},
     },
     "../helpers/browser-helper": {
       runBrowserHelper: async () =>
@@ -86,6 +91,9 @@ test("Zen companions expose hidden-sidebar URLs, retain unconnected profiles and
   const work = windows.find((window: { title: string }) => window.title === "Work");
   assert.equal(work.tabListUnavailable, false);
   assert.equal(work.tabs[1].url, "https://zen.example/background");
+  assert.equal(work.tabs[1].workspace, "Development");
+  assert.equal(work.tabs[1].workspaceId, "work-space-id");
+  assert.equal(work.tabs[0].workspace, undefined);
   assert(
     windows.some(
       (window: { title: string; tabListUnavailable?: boolean }) =>
@@ -103,4 +111,5 @@ test("Zen companions expose hidden-sidebar URLs, retain unconnected profiles and
   await assert.rejects(firefox.focusFirefoxTab(work.id, sessionB + ":3", zen), /session changed/);
   const [firefoxWindow] = await firefox.getFirefoxWindows(undefined, []);
   assert.equal(firefoxWindow.tabs[1].url, "https://firefox.example/background");
+  assert.equal(firefoxWindow.tabs[1].workspace, undefined);
 });

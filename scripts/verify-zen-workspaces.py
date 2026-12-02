@@ -108,14 +108,16 @@ def main():
                     tabs = [(window["id"], tab) for window in windows for tab in window["tabs"]]
                     return tabs if any(tab["url"] == second for _, tab in tabs) else None
                 tabs = wait_for(list_test_tabs, process, "Inactive workspace tab missing")
-                for url, workspace in [(second, initial["secondWorkspace"]), (first, initial["firstWorkspace"])]:
+                for url, workspace, name in [(second, initial["secondWorkspace"], "App Hopper Test"),
+                                             (first, initial["firstWorkspace"], initial["firstWorkspaceName"])]:
                     window_id, tab = next((wid, tab) for wid, tab in tabs if tab["url"] == url)
+                    assert name and (tab.get("workspaceId"), tab.get("workspace")) == (workspace, name), "Incorrect Zen Space on the listed tab"
                     assert request(connection, {"command": "focus", "windowId": window_id, "tabId": tab["id"]}) is True
                     def selected():
                         state = snapshot(profile)
                         return state and state["selected"] == url and state["workspace"] == workspace
                     wait_for(selected, process, "Cross-workspace focus failed")
-                print("PASS: startup, delayed companion, all-workspace listing, focus in both directions")
+                print("PASS: startup, delayed companion, both Space names and IDs, focus in both directions")
             finally:
                 if process.poll() is None:
                     process.terminate()

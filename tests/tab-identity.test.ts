@@ -28,7 +28,7 @@ for (const engine of ["chromium", "webkit", "firefox"]) {
       ...functions.map((name) => swiftFunction(source, name).split("\nprivate let tabReferences")[0]),
       readFixture("tab-identity-scenarios.swift"),
       engine === "webkit" ? "assertNonBrowserDialogIsExcluded(); assertWebKitURLsFollowTabs()" : "",
-      engine === "firefox" ? "assertHiddenTabsAreUnavailable()" : "",
+      engine === "firefox" ? "assertHiddenTabsAreUnavailable(); try assertZenModeRequiresAnExplicitArgument()" : "",
       `precondition(focusRequests.allSatisfy { $0.unhide == ${engine !== "firefox"} && !$0.setFocused })`,
     ].join("\n");
     runSwiftHarness(main, [

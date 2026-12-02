@@ -27,7 +27,7 @@ test("Vivaldi reads and focuses tabs inside its browser UI without collecting pa
       var ui = Element("AXWebArea", url: uiURL, children: [content])
       for _ in 0..<5 { ui = Element("AXGroup", children: [ui]) }
       window.children = [ui, page]
-      let payload = "[{\\\"id\\\":10,\\\"pid\\\":20,\\\"title\\\":\\\"Same\\\"}]"
+      let payload = "[{\\"id\\":10,\\"pid\\":20,\\"title\\":\\"Same\\"}]"
       try handleList(args: ["Vivaldi", payload])
       let target = tabReferences.register(windowId: 10, element: operaTabs[1], fallbackIndex: 1)
       tabGroup.children = [operaTabs[2], operaTabs[0], operaTabs[1]]

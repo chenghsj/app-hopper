@@ -25,7 +25,7 @@ function tabUrl(tab: browser.tabs.Tab): string {
   return tab.url || ("pendingUrl" in tab && typeof tab.pendingUrl === "string" ? tab.pendingUrl : "");
 }
 
-async function handleCommand(message: NativeCommand) {
+async function handleCommand(message: NativeCommand, isZen: boolean) {
   if (message.command === "status") {
     return { version: browser.runtime.getManifest().version, ...(await lastFocusedIdentity()) };
   }
@@ -44,11 +44,15 @@ async function handleCommand(message: NativeCommand) {
         ...(hasIdentity
           ? { isLastFocused: window.id === identity.lastFocusedWindowId, focusRevision: identity.focusRevision }
           : {}),
-        tabs: tabs.map((tab) => ({
-          id: tab.id,
-          title: tab.title || "",
-          url: tabUrl(tab),
-        })),
+        tabs: tabs.map((tab) => {
+          const space = (tab as browser.tabs.Tab & { appHopperSpace?: { id: string; name: string } }).appHopperSpace;
+          return {
+            id: tab.id,
+            title: tab.title || "",
+            url: tabUrl(tab),
+            ...(isZen && space ? { workspaceId: space.id, workspace: space.name } : {}),
+          };
+        }),
       };
     });
   }
@@ -92,7 +96,22 @@ async function connect() {
       retryDelay = 1000;
       let response;
       try {
-        response = { requestId: message.requestId, data: await handleCommand(message) };
+        if (
+          message.command === (isZen ? "uninstallZenCompanion" : "uninstallFirefoxCompanion") &&
+          port === connection
+        ) {
+          // A successful uninstall destroys this background context before its promise can reply.
+          const installed = await browser.management.getSelf().catch(() => undefined);
+          const verifyProfile = !installed || installed.installType === "development";
+          const removing = browser.management.uninstallSelf({});
+          connection.postMessage({
+            requestId: message.requestId,
+            data: verifyProfile ? "requested-verify" : "requested",
+          });
+          await removing;
+          return;
+        }
+        response = { requestId: message.requestId, data: await handleCommand(message, isZen) };
       } catch (error) {
         response = {
           requestId: message.requestId,

@@ -5,14 +5,35 @@
 | Environment               | Evidence                                                                                 | Remaining acceptance                                              |
 | ------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | macOS 27.2, Apple Silicon | Local Raycast workflows and automated regression suite                                   | Clean user account and downloaded release installation            |
-| Intel helper slices       | Cross-compilation, universal-binary architecture checks, code signature validation       | Execution on an Intel Mac                                         |
+| Intel helper slices       | x86_64 slice present in the locally built universal helper                               | Execution on an Intel Mac                                         |
 | Other macOS versions      | Helpers compile with a macOS 13.0 deployment target and guard newer activation APIs      | Full window/tab and permission workflows on each claimed version  |
+| Search 1.0.23             | Two same-size windows, Space sections, same-Space and cross-Space selection in Raycast   | Multiple profiles                                                 |
 | Firefox companion 1.0.1   | Live search/focus, restart, moved/closed-tab rejection, repair, removal/re-enable passed | Clean-account first installation; version upgrade                 |
 | Zen companion 1.0.1       | Installed XPI hash matches pin; live URL search and restart/reconnection passed          | Clean-account first installation, version upgrade, repair/removal |
-| Zen workspace bridge      | Zen 1.24.1b scratch-profile and daily-profile restart/cross-workspace switching passed   | Repeat after Zen updates; private-window acceptance               |
+| Zen workspace bridge      | Zen 1.24.3b scratch-profile grouping and switching, 1.24.1b daily-profile switching       | Daily-profile grouping with a signed 1.0.4 build, private windows |
 | Windows / Linux           | Not supported                                                                            | No support claimed                                                |
 
 Raycast's own system requirement also applies and can be newer than the helpers' deployment target. Do not advertise a minimum supported macOS version based solely on a compiler target.
+
+### Zen empty windows (2026-12-01)
+
+In the daily Zen profile with temporary companion 1.0.4, macOS and the companion each reported two windows. App Hopper previously listed the empty window twice, once as **Untitled Window** and once as **Zen Browser** with **Tab list unavailable**. After refreshing the local Raycast extension, the app row showed **2 windows**. The window list showed one empty window and one with three tabs. Opening the latter showed two Zen Space sections with counts of two and one.
+
+In a separate two-window check, the main window’s saved session contained an `about:blank` copy with the same sync ID as a tab in the other window. Its Space ID existed only in that other window. The old bridge listed the copy under **Other Tabs**. With the updated bridge, Raycast showed the main window’s three sidebar tabs in two Space sections, and searching that window for `about:blank` returned no matches. Raycast listed the separate one-tab window as its own row.
+
+### Zen Space names (2026-11-30)
+
+With the updated bridge and temporary companion 1.0.4 in an isolated Zen 1.24.3b profile, the live companion returned both Space names and IDs. Selecting a tab in each direction changed the active Zen Space and selected the expected tab.
+
+In the local Raycast extension, choosing that window showed **Space** with two tabs and **App Hopper Test** with one. A query matching tabs in both Spaces showed the Space name beside each result. Adding the second Space’s name narrowed the results to its tab. Clearing the query restored both sections and counts. All 337 regression tests, typecheck, lint and the Raycast build passed. The publicly pinned companion is still 1.0.3.
+
+### Search browser Spaces (2026-11-30)
+
+In local Raycast testing, one Search 1.0.23 window showed two Space sections with 10 and 8 tabs. Typing `github` put the exact-title match first and showed matches from both Spaces with their Space names. Clearing the query restored both headings and counts. Selecting a background tab in the other Space and switching back activated the requested tab in each direction.
+
+Regression tests cover the single-window list and the tab list reached by choosing a window. They also cover browsing a single Space, keeping tabs whose Space name is unavailable, and matching saved Spaces to the correct window. All 334 tests, typecheck, lint, and the Raycast build passed for the locally tested revision.
+
+On 2026-12-01, two Search windows with identical saved frames appeared together under their named Space sections in Raycast. Selecting a tab within the current Space and selecting one in another Space both activated the expected public URL in the owning window. The original Space and tab were restored after each test.
 
 ### Companion 1.0.3 release and shared refresh hooks (2026-11-18)
 

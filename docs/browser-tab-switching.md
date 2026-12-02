@@ -10,7 +10,7 @@ Review the shared rules first, then the browser adapters and their tests.
 | `swift/app-hopper-native/Sources/browser-query-budget.swift`        | Share the URL-query deadline across processes and script fallbacks.                                                |
 | `swift/app-hopper-native/Sources/window-focus.swift`                 | Restore, activate, raise and verify an identified window, retaining each caller's unhide/focused-attribute policy. |
 | `src/helpers/browser-helper.ts`                                      | Own native processes, serialize requests, enforce timeouts, and reject expired session IDs.                        |
-| `src/browsers/native.ts`                                             | Share Chromium/WebKit list, decoding, focus and summary behavior, retaining each engine's window policy.           |
+| `src/browsers/native.ts`                                             | List, decode, focus and summarize windows and tabs for Chromium, WebKit and Search.                                |
 | `src/helpers/browser-tab-id.ts`                                      | Validate native window/tab IDs before sending focus requests.                                                      |
 | `swift/app-hopper-native/Sources/{chromium,webkit,firefox}-ax.swift` | Discover browser-specific windows/tabs and perform focus actions. Each entry point calls the shared runtime.       |
 
@@ -36,6 +36,18 @@ Review the shared rules first, then the browser adapters and their tests.
 - Browser window discovery bounds each window or remote-token object's first query to 150 ms. Remote-token probing has a one-second elapsed-time budget and retains windows already found when that budget expires; the engine-specific token limits still apply.
 - Chromium/WebKit URL enrichment shares one two-second elapsed-time budget across browser processes, native Apple Events and AppleScript fallback. Exhaustion leaves available AX titles, references and known URLs intact. The fallback checks the same monotonic deadline before each application query and uses only the remaining whole seconds; less than one second skips that query. [Apple's timeout reference](https://developer.apple.com/library/archive/documentation/AppleScript/Conceptual/AppleScriptLangGuide/reference/ASLR_control_statements.html) describes command timeouts, so one outer timeout block cannot enforce the total budget.
 
+## Search browser Spaces
+
+`search-browser.swift` reads each window’s current Space, profile and public tabs through Search’s AppleScript dictionary. When Spaces are enabled, `search-spaces.swift` adds background tabs from a saved session only when it can match the session to one live window in that profile. Window frames disambiguate popup windows and saved windows. Saved entries marked as detached into small windows are excluded. The live window identifies the current Space even when the saved window still names the previous one.
+
+If macOS denies Automation access, App Hopper lists the native Search windows and offers **Focus Window**. Allow Raycast to control Search in System Settings to see tabs again. With Automation enabled, a private-only window still offers **Focus Window** and uses the generic title **Search**.
+
+Maximized windows can share the same frame, and a window on another desktop can have no reported frame. App Hopper can identify those saved windows by the complete ordered list of public addresses in their current Space. Shared pins alone cannot establish a match. The Search browser view groups the resulting tabs by Space across windows and carries each tab’s owning window into its focus action.
+
+Search exposes positional AppleScript references. App Hopper keeps a session-scoped handle while the same window, Space, title and URL remain present across snapshots. A disappearance or helper restart expires it. Closing and reopening identical content between two observations is indistinguishable through this API. If two live windows exchange frames before Search saves their positions, App Hopper withholds parked tabs until the frames agree with the previously identified owners.
+
+For cross-Space selection, the helper raises the window, switches Spaces using Search’s controls and locates the public page again. The helper matches the original page title and URL after switching Spaces. Search’s tab picker includes private pages and can display a pending address. App Hopper uses its results to identify a unique tab-strip label, including saved custom names. It checks the tab’s own menu for an enabled **Pin**, **Unpin** or **Pin Split View** command before invoking **Site Information** to select that tab. For a split pane, the helper opens the menu only when the visible tab-strip label is under the click point. It then verifies the public selection and focused window. Ambiguous matches and empty split panes require manual selection. For internal pages and blank tabs, **Select Manually in Search** opens the owning window and Space.
+
 ## Compilation
 
 `swift/app-hopper-native/` contains one executable package using Raycast's Swift macros and build plugins. `src/helpers/swift-package.ts` imports its generated interface and resolves the Store-built executable. `runHelper` dispatches short commands and long-running browser sessions; stdout remains reserved for their existing protocols. Each browser keeps a separate session and queue, keyed by package path, engine and application. Runtime never compiles or downloads native code. See [native helpers](native-helpers.md).
@@ -48,7 +60,8 @@ Review the shared rules first, then the browser adapters and their tests.
 - `tests/native-package.test.ts` covers shared Swift executable discovery, retries and RPC argument encoding.
 - `tests/native-artifact.test.ts` exercises the actual generated executable with compiler commands disabled.
 - `tests/firefox-bridge.test.ts` runs the real package through installed text launchers and the companion messaging protocol.
-- `tests/native-browser.test.ts` exercises both native browser engines through the browser client, including WebKit dialogs and focus failures.
+- `tests/native-browser.test.ts` exercises Chromium and WebKit through the browser client, including WebKit dialogs and focus failures.
+- `tests/search-browser.test.ts` covers saved Space ownership, window and tab targeting, Space sections in both tab views, and ranked results after typing.
 - `tests/opera.test.ts` covers Opera discovery, browser navigation, background-URL search, and exact tab focus through the Chromium adapter, keeping other browsers out of Opera's native window scope.
 - `tests/opera-native.test.ts` runs production list/focus handlers against Opera's deep AX hierarchy, including same-title tab reordering, and checks the browser-specific scripting class used by URL enrichment.
 - `tests/webkit-tab-groups.test.ts` runs production tab discovery with separate ordinary/pinned groups, overlapping references, and single-group controls in both list and focus modes.

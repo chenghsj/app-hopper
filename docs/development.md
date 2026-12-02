@@ -121,7 +121,7 @@ For Zen Console probes, run `npm run build:privileged` and use the generated Jav
 
 ## Raycast distribution
 
-Store submissions use source-built universal helpers with verified code signatures. Developer ID is optional for this submission flow. After updating code and taking Store screenshots in `metadata/`, run:
+The Store submission includes the Swift package sources. Raycast compiles the native helper during the extension build. Run these checks after updating the code and Store screenshots in `metadata/`.
 
 ```sh
 npm run build
@@ -130,7 +130,7 @@ npm run lint
 npm test
 ```
 
-Add the changed TypeScript/Swift source, Swift dependency lockfile, listing files, and screenshots to Git. Run `npm run prepare:store` to verify and export the current contents of tracked files to `dist/store/`. Check that directory before publishing. New files must be added to Git first.
+Add the changed TypeScript/Swift source, Swift dependency lockfile, listing files, and screenshots to Git. Run `npm run prepare:store` to verify and export the current contents of tracked files to `dist/store/`. The command lists untracked Store files before replacing the previous export. To check the package independently, copy `dist/store/` to a fresh directory outside the checkout. In that copy, run `npm ci`, `npm run build -- -e dist -o ../output`, and `npm run typecheck`.
 
 The export contains the Raycast source, runtime assets, screenshots, build/lint configuration, the Swift package and its dependency lockfile. Companion sources, tests, release/signing tools, agent instructions, the per-extension license file, and other development documents remain in this source repository. Links to omitted guides point here. The exported manifest retains only working extension/build commands, and its lockfile is pruned offline to remove companion-only development dependencies without changing the source lockfile.
 

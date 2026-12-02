@@ -30,7 +30,9 @@ Firefox and Raycast releases have independent version numbers. Retain the bridge
 
 ## Removal
 
-**Remove Local Integration** asks for confirmation, removes App Hopper's native manifest, requests shutdown of connected helpers, and removes its helper binaries, Swift module cache, and downloaded XPIs. It preserves Accessibility helpers, other native manifests, and unrelated files. If a legacy helper cannot be stopped, restart Firefox and retry removal.
+To clean up Firefox and Zen together, open **App Hopper** in Raycast, press **⌘K** on any app, and choose **Remove All Browser Integrations** before uninstalling App Hopper. Open the profiles you use first. The development companion supports self-removal in connected Firefox and Zen profiles. Remove companion 1.0.3 and companions in disconnected profiles through each profile’s **about:addons**. If you loaded the companion temporarily over an installed copy, check **about:addons** in that same profile and remove the restored copy. **Retry Failed Cleanup** keeps any outstanding profile checks and restart instructions.
+
+**Remove Local Integration** asks for confirmation, removes App Hopper's native manifest, requests shutdown of connected helpers, and removes its helper binaries, Swift module cache, and downloaded XPIs. It preserves Accessibility helpers, other native manifests, and unrelated files. If a helper cannot be stopped, restart Firefox and retry removal.
 
 The companion is a separately installed Firefox add-on. **Manage Firefox Companion** opens Firefox's Add-ons Manager to remove it, including from other profiles. Removing the Raycast extension alone cannot uninstall the Firefox companion or automatically clean up these external per-user files.
 
@@ -40,8 +42,6 @@ The companion is a separately installed Firefox add-on. **Manage Firefox Compani
 - Launcher: `~/Library/Application Support/raycast-app-hopper-firefox/firefox-bridge-<launcher hash>`.
 - Verified XPI cache: `~/Library/Application Support/raycast-app-hopper-firefox/companion/`.
 - Per-connection socket: the same directory, with a random 16-character session name and `.sock` suffix.
-
-On the first Firefox scan or integration check after an update, App Hopper installs a new launcher and replaces its own native messaging registration from `raycast-yabai-firefox`. It then identifies and stops its running helpers in the old directory so the installed companion can reconnect automatically. Removal also stops verified App Hopper helpers in the old directory. Files and other helpers in the shared directory remain available to the Yabai integration.
 
 The directory is restricted to the current user, the manifest and sockets to owner read/write, and the helper to owner execution. The native manifest allows only `app-hopper-firefox@chenghsj`. Firefox starts the helper with `runtime.connectNative()` and owns its lifetime. EOF, SIGTERM, and requested shutdown remove that session's socket. A forced kill may leave an inert socket; the adapter ignores failed connections and falls back to Accessibility when no companion responds.
 

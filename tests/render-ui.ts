@@ -45,9 +45,11 @@ function renderer(
     Keyboard: { Shortcut: { Common: { Refresh: {} } } },
     Toast: { Style: { Failure: "failure" } },
     PopToRootType: { Immediate: "immediate" },
+    useNavigation: () => ({ push() {} }),
     closeMainWindow: async () => {},
     showToast: async () => {},
   };
+  ui.Action.Style = { Destructive: "destructive" };
   ui.List.Dropdown = component("List.Dropdown");
   Object.assign(ui, mocks["@raycast/api"]);
   let cursor = 0;

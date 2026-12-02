@@ -70,7 +70,7 @@ test("Raycast scopes Firefox IDs to a live session and rejects cross-profile foc
   assert.equal(commands.length, 3);
 });
 
-test("extensionless Firefox adapter matches Chromium single-window and multi-window behavior without yabai", async () => {
+test("extensionless Firefox adapter matches Chromium single-window and multi-window behavior", async () => {
   const calls: [string, string[]][] = [];
   let axWindowsOutput = [
     {
@@ -165,7 +165,7 @@ test("extensionless Firefox adapter matches Chromium single-window and multi-win
   const multiSummary = await client.getBrowserSummary(firefoxConfig);
   assert.deepEqual(multiSummary, { windows: 2, tabs: undefined });
 
-  // Focusing a tab invokes the Firefox AX helper directly without calling yabai
+  // Focusing a tab invokes the Firefox AX helper directly
   calls.length = 0;
   await client.focusBrowserTab(firefoxConfig, singleWindows[0], singleWindows[0].tabs[0]);
   assert(

@@ -10,17 +10,22 @@ interface ZenNativeTab {
 interface ZenWorkspaceManager {
   activeWorkspace: string;
   allStoredTabs: Iterable<ZenNativeTab>;
+  getWorkspaces(): { uuid: string; name: string }[];
   promiseInitialized: Promise<void>;
   changeWorkspaceWithID(id: string): Promise<void>;
   createAndSaveWorkspace(name: string): Promise<{ uuid: string } | null>;
 }
 interface ZenWindowWrapper {
   getTabs?: () => Iterable<unknown>;
+  convert(info?: { populate?: boolean }): { tabs?: { id: number; appHopperSpace?: { id: string; name: string } }[] };
 }
 interface ZenExtension {
   canAccessWindow(window: ZenBrowserWindow): boolean;
   windowManager: { getWrapper(window: ZenBrowserWindow): ZenWindowWrapper };
-  tabManager: { getWrapper(tab: ZenNativeTab): unknown };
+  tabManager: {
+    getWrapper(tab: ZenNativeTab): unknown;
+    get(id: number, fallback: null): { nativeTab: ZenNativeTab } | null;
+  };
 }
 interface ZenPolicyRegistry {
   getByID(id: string): { extension?: ZenExtension } | undefined;
@@ -57,6 +62,7 @@ interface ZenTabPatch {
   wrapper: ZenWindowWrapper;
   previous: PropertyDescriptor | undefined;
   replacement: () => Generator<unknown>;
+  restoreSpaceNames?: () => void;
 }
 interface ZenFile {
   initWithPath(path: string): void;

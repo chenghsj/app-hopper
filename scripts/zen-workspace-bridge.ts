@@ -1,21 +1,25 @@
-import { readFile, writeFile, mkdir, access, unlink } from "node:fs/promises";
+import { readFile, writeFile, mkdir, access } from "node:fs/promises";
 import path from "node:path";
 import { compileBrowserScript } from "./compile-browser-script";
+import {
+  defaultZenResources,
+  removeZenWorkspaceBridge,
+  zenBridgeFiles,
+  zenBridgeMarker as marker,
+} from "../src/browsers/zen-workspace-files";
 
 async function main() {
   const root = path.resolve(__dirname, "..");
   const args = process.argv.slice(2);
   const action = args[0];
   const targetIndex = args.indexOf("--resources");
-  const resources = targetIndex >= 0 ? args[targetIndex + 1] : "/Applications/Zen.app/Contents/Resources";
+  const resources = targetIndex >= 0 ? args[targetIndex + 1] : defaultZenResources;
   if (!resources || !["install", "remove", "status"].includes(action)) {
     throw new Error(
       "Usage: node --import tsx scripts/zen-workspace-bridge.ts install|remove|status [--resources PATH]",
     );
   }
-  const marker = "// App Hopper Zen workspace bridge v1";
-  const config = path.join(resources, "app-hopper-zen.cfg");
-  const prefs = path.join(resources, "defaults/pref/app-hopper-zen.js");
+  const { config, prefs } = zenBridgeFiles(resources);
   const exists = async (file: string) =>
     access(file).then(
       () => true,
@@ -25,10 +29,7 @@ async function main() {
   if (action === "status") {
     console.log(JSON.stringify({ config: await exists(config), loader: await exists(prefs) }));
   } else if (action === "remove") {
-    for (const file of [prefs, config]) {
-      if (!(await owned(file))) throw new Error(`Refusing to remove unmanaged file: ${file}`);
-    }
-    for (const file of [prefs, config]) if (await exists(file)) await unlink(file);
+    await removeZenWorkspaceBridge(resources);
     console.log("Removed. Restart Zen to unload the bridge.");
   } else {
     // Never overwrite an existing AutoConfig setup, including a custom filename.

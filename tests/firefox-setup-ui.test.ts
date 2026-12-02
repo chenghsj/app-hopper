@@ -16,11 +16,19 @@ function setup(
 ) {
   const targets: string[] = [];
   const steps: string[][] = [];
-  const state = { installed: false, registered: false, connected: false, versions: [] as string[], release };
+  const state = {
+    installed: false,
+    registered: false,
+    connected: false,
+    versions: [] as string[],
+    release,
+  };
   const toast = { title: "", message: "", style: "", hide: async () => steps.push(["hide-progress"]) };
   const failures: { error: Error; title: string }[] = [];
   const busy = { current: false };
-  const options = { confirm: true, downloadFailure: false };
+  let results: MockValue[] = [];
+  const confirmations: string[] = [];
+  const options = { confirm: true, downloadFailure: false, bridgeFailure: false, cacheFailure: false, removed: false };
   const load = createLoader({
     "@raycast/api": {
       Action: Object.assign(() => {}, { Push: () => {}, Style: { Destructive: "destructive" } }),
@@ -30,9 +38,15 @@ function setup(
       Alert: { ActionStyle: { Destructive: "destructive" } },
       Keyboard: { Shortcut: { Common: {} } },
       Toast: { Style: { Animated: "animated", Success: "success", Failure: "failure" } },
-      confirmAlert: async () => options.confirm,
+      confirmAlert: async ({ title }) => {
+        confirmations.push(title);
+        return options.confirm;
+      },
+      getApplications: async () => [{ bundleId: "app.zen-browser.zen", path: "/Test/Zen.app" }],
       showToast: async () => toast,
       open: async (target, application) => steps.push(["open", target, application]),
+      useNavigation: () => ({ pop: () => steps.push(["back"]) }),
+      popToRoot: async () => steps.push(["root"]),
     },
     "@raycast/utils": {
       showFailureToast: async (error, options) => failures.push({ error, title: options.title }),
@@ -43,12 +57,35 @@ function setup(
         },
       }),
     },
-    react: { useState: () => [false, () => {}], useRef: () => busy },
+    react: {
+      useEffect: (effect) => effect(),
+      useState: (initial) =>
+        Array.isArray(initial)
+          ? [
+              results,
+              (next: MockValue[]) => {
+                results = next;
+              },
+            ]
+          : [initial, () => {}],
+      useRef: () => busy,
+    },
     "react/jsx-runtime": { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
     "./browsers/firefox": {
+      removeCompanionSessions: async (id) => {
+        steps.push([`uninstall-${id}`]);
+        return { profiles: options.removed ? {} : { older: "manual", temporary: "requested-verify" } };
+      },
       disconnectFirefoxBridges: async () => {
         steps.push(["stop"]);
         state.connected = false;
+      },
+    },
+    "./browsers/zen-workspace-files": {
+      removeZenWorkspaceBridge: async (resources) => {
+        steps.push(["bridge", resources]);
+        if (options.bridgeFailure) throw new Error("Unmanaged file");
+        return !options.removed;
       },
     },
     "./browsers/firefox-companion": {
@@ -62,24 +99,104 @@ function setup(
       hasFirefoxCompanionUpdate: (versions) => versions.includes("0.9.0"),
     },
     "./browsers/firefox-integration": {
-      migrateFirefoxHost: async () => {},
       installFirefoxHost: async (id) => {
         targets.push(id);
         steps.push(["install"]);
         state.installed = true;
       },
-      removeFirefoxHost: async (disconnect) => {
+      removeFirefoxHost: async (disconnect, id) => {
         steps.push(["remove"]);
         await disconnect();
+        if (options.cacheFailure && id === "zen") throw new Error("Cache is busy");
         state.installed = false;
       },
     },
   });
   const { FirefoxIntegrationView } = load("src/firefox-integration.tsx");
-  return { render: () => FirefoxIntegrationView({ browserId }), state, steps, options, toast, busy, targets, failures };
+  const { default: manager } = load("src/manage-zen-integration.tsx");
+  return {
+    manager,
+    confirmations,
+    render: () => FirefoxIntegrationView({ browserId, appPath: "/Test/Zen.app" }),
+    state,
+    steps,
+    options,
+    toast,
+    busy,
+    targets,
+    failures,
+  };
 }
 
 const release = { version: "1.0.0", xpiUrl: "https://example.com/signed.xpi", sha256: "a".repeat(64) };
+
+test("retry clears a cache error and preserves Zen restart, manual removal and temporary add-on verification", async () => {
+  const { manager, options } = setup(null);
+  options.cacheFailure = true;
+  await find(manager(), "Remove All Browser Integrations").props.onAction();
+  assert.match(manager().props.markdown, /Cache is busy/);
+  options.cacheFailure = false;
+  options.removed = true;
+  await find(manager(), "Retry Failed Cleanup").props.onAction();
+  const report = manager().props.markdown.split("## Zen")[1];
+  assert.doesNotMatch(report, /Cache is busy/);
+  assert.match(report, /Restart Zen/);
+  assert.match(report, /finish removing App Hopper Companion in 1 connected Zen profile/);
+  assert.match(report, /Check about:addons in 1 connected Zen profile for a restored copy/);
+});
+
+test("bulk cleanup confirms once and reports each browser even if one needs a retry", async () => {
+  const { manager, options, steps, confirmations } = setup(null);
+  const remove = () => find(manager(), "Remove All Browser Integrations").props.onAction();
+  options.confirm = false;
+  await remove();
+  assert.equal(steps.length, 0);
+  options.confirm = true;
+  options.bridgeFailure = true;
+  await remove();
+  assert.equal(confirmations.length, 2);
+  assert.equal(steps.filter(([step]) => step === "uninstall-firefox").length, 1);
+  assert(!steps.some(([step]) => step === "uninstall-zen"));
+  assert.match(manager().props.markdown, /## Firefox[\s\S]*Local helper cleanup finished/);
+  assert.match(manager().props.markdown, /## Zen[\s\S]*Unmanaged file/);
+  steps.length = 0;
+  options.bridgeFailure = false;
+  await find(manager(), "Retry Failed Cleanup").props.onAction();
+  assert.equal(confirmations[2], "Retry Zen Cleanup?");
+  assert.deepEqual(
+    steps.filter(([step]) => step.startsWith("uninstall-")),
+    [["uninstall-zen"]],
+  );
+  assert.match(
+    manager().props.markdown,
+    /Open about:addons to finish removing App Hopper Companion in 1 connected Firefox profile/,
+  );
+  assert.match(manager().props.markdown, /Restart Zen/);
+  assert.match(manager().props.markdown, /closed or disconnected/);
+  await find(manager(), "Back").props.onAction();
+  assert.deepEqual(steps.at(-1), ["root"]);
+});
+
+test("complete Zen removal confirms once, cleans the selected app and explains remaining profiles", async () => {
+  const action = "Remove Zen Integration Completely";
+  assert.equal(find(setup(release).render(), action), undefined);
+  const { render, steps, options, failures, toast } = setup(null, "zen");
+  options.confirm = false;
+  await find(render(), action).props.onAction();
+  assert.equal(steps.length, 0);
+  options.confirm = true;
+  options.bridgeFailure = true;
+  await find(render(), action).props.onAction();
+  assert.equal(failures[0].error.message, "Unmanaged file");
+  assert(!steps.some(([step]) => step === "uninstall-zen"));
+  steps.length = 0;
+  options.bridgeFailure = false;
+  await find(render(), action).props.onAction();
+  assert.deepEqual(steps, [["bridge", "/Test/Zen.app/Contents/Resources"], ["remove"], ["uninstall-zen"], ["refresh"]]);
+  assert.match(toast.message, /Restart Zen/);
+  assert.match(toast.message, /1 connected Zen profile/);
+  assert.match(toast.message, /offline/);
+});
 
 test("Firefox setup downloads a verified XPI before installing the helper and opening Firefox, then offers updates", async () => {
   const { render, state, steps, toast, options, busy, failures } = setup(release);
@@ -160,4 +277,10 @@ test("Zen setup opens the shared companion in Zen and exposes helper preparation
   assert.equal(find(unavailable.render(), "Enable Zen Integration"), undefined);
   await find(unavailable.render(), "Prepare Local Helper").props.onAction();
   assert.deepEqual(unavailable.targets, ["zen"]);
+});
+
+test("Zen companion setup has no separate cross-Space search switch", () => {
+  const view = setup(release, "zen").render();
+  assert.equal(find(view, "Enable Cross-Space Search"), undefined);
+  assert.equal(find(view, "Disable Cross-Space Search"), undefined);
 });
