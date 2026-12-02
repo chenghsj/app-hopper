@@ -1,6 +1,10 @@
 # App Hopper Changelog
 
-## [Search and Zen Spaces] - {PR_MERGE_DATE}
+## [Firefox and Zen companion updates] - {PR_MERGE_DATE}
+
+- Firefox and Zen setup can install or update to the latest compatible signed companion, including version 1.0.4.
+
+## [Search and Zen Spaces] - 2026-12-02
 
 - Browse Search tabs grouped by Space, search across Spaces by relevance, and switch directly to a matching tab.
 - Search Zen tabs by Space name or tab title and switch to the selected tab when the sidebar and its Space buttons are visible.

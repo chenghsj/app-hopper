@@ -22,7 +22,7 @@ Follow the cleanup report. Remove companion 1.0.3 and copies in disconnected pro
 
 ## Local cross-workspace bridge
 
-The optional bridge exposes tabs from other Spaces to the companion when the sidebar is hidden. Signed companion **1.0.3** can list and switch to those tabs. Development companion **1.0.4** can also read their Space names.
+The optional bridge exposes tabs from other Spaces to the companion when the sidebar is hidden. Companion **1.0.3** can list and switch to those tabs. From **1.0.4**, the signed companion can also read their Space names with the updated bridge.
 
 The bridge adds two AutoConfig files inside `Zen.app` and disables the AutoConfig sandbox for its startup script. Zen updates may remove these files. From the source checkout, choose the command you need.
 
@@ -32,6 +32,6 @@ The bridge adds two AutoConfig files inside `Zen.app` and disables the AutoConfi
 | Check installed files | `node --import tsx scripts/zen-workspace-bridge.ts status`  |
 | Remove                | `node --import tsx scripts/zen-workspace-bridge.ts remove`  |
 
-Restart Zen after installing or removing the bridge. To try 1.0.4, run `npm run build:zen`, choose **Prepare Local Helper** or **Repair Local Helper** in Raycast, then load `dist/companion/extension/manifest.json` through Zen’s `about:debugging` → **This Firefox** → **Load Temporary Add-on**. Reload temporary add-ons after each restart.
+Restart Zen after installing or removing the bridge. To upgrade a connected older companion, choose **Update Zen Companion** in Setup and confirm in Zen.
 
 If you previously installed **App Hopper Zen Companion** (`app-hopper-zen@chenghsj`), remove it, repair the helper, and install the shared companion. Update the bridge if you use it. [Compatibility checks](compatibility.md#current-evidence)

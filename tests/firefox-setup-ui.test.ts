@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import createLoader from "./load-ts.ts";
 
+const { hasFirefoxCompanionUpdate } = createLoader({ "../helpers/applescript": {}, "./firefox-integration": {} })(
+  "src/browsers/firefox-companion.ts",
+);
+
 function find(node: MockValue, title: string): MockValue {
   if (Array.isArray(node)) return node.map((child) => find(child, title)).find(Boolean);
   if (!node || typeof node !== "object") return;
@@ -28,7 +32,14 @@ function setup(
   const busy = { current: false };
   let results: MockValue[] = [];
   const confirmations: string[] = [];
-  const options = { confirm: true, downloadFailure: false, bridgeFailure: false, cacheFailure: false, removed: false };
+  const options = {
+    confirm: true,
+    downloadFailure: false,
+    bridgeFailure: false,
+    cacheFailure: false,
+    removed: false,
+    loading: false,
+  };
   const load = createLoader({
     "@raycast/api": {
       Action: Object.assign(() => {}, { Push: () => {}, Style: { Destructive: "destructive" } }),
@@ -52,6 +63,7 @@ function setup(
       showFailureToast: async (error, options) => failures.push({ error, title: options.title }),
       useCachedPromise: () => ({
         data: state,
+        isLoading: options.loading,
         revalidate: () => {
           steps.push(["refresh"]);
         },
@@ -90,13 +102,14 @@ function setup(
     },
     "./browsers/firefox-companion": {
       getFirefoxCompanionRelease: async () => release,
-      downloadFirefoxCompanion: async (_release, _fetch, id) => {
+      downloadFirefoxCompanion: async (selected, _fetch, id) => {
+        assert.deepEqual(selected, state.release);
         targets.push(id);
         steps.push(["download"]);
         if (options.downloadFailure) throw new Error("Checksum mismatch");
         return "/private/companion.xpi";
       },
-      hasFirefoxCompanionUpdate: (versions) => versions.includes("0.9.0"),
+      hasFirefoxCompanionUpdate,
     },
     "./browsers/firefox-integration": {
       installFirefoxHost: async (id) => {
@@ -222,12 +235,34 @@ test("Firefox setup downloads a verified XPI before installing the helper and op
   assert.equal(failures[0].title, "Firefox integration could not be changed");
   assert.equal(failures[0].error.message, "Checksum mismatch");
   assert.equal(busy.current, false);
+  state.versions = ["1.2.0"];
+  assert.equal(
+    find(render(), "Reinstall Firefox Companion"),
+    undefined,
+    "do not offer a fallback older than the connected release",
+  );
   steps.length = 0;
   await find(render(), "Repair Local Helper").props.onAction();
   assert.deepEqual(steps, [["install"], ["refresh"]], "repair should not redownload or reinstall the companion");
   steps.length = 0;
   await find(render(), "Manage Firefox Companion").props.onAction();
   assert.deepEqual(steps, [["open", "about:addons", "org.mozilla.firefox"]]);
+});
+
+test("Firefox and Zen use the resolved release for setup and old-profile updates after refreshing cached status", async () => {
+  for (const browser of ["firefox", "zen"] as const) {
+    const name = browser === "zen" ? "Zen" : "Firefox";
+    const { state, render, options, targets } = setup(release, browser);
+    options.loading = true;
+    assert.equal(find(render(), `Enable ${name} Integration`), undefined);
+    options.loading = false;
+    state.release = { ...release, version: "1.0.4" };
+    await find(render(), `Enable ${name} Integration`).props.onAction();
+    state.connected = true;
+    state.versions = ["1.0.3"];
+    await find(render(), `Update ${name} Companion`).props.onAction();
+    assert.deepEqual(targets, [browser, browser, browser, browser]);
+  }
 });
 
 test("unconfigured signed download never claims installation is ready or exposes a broken install action", () => {
