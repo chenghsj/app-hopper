@@ -8,7 +8,7 @@ App Hopper can find Firefox tabs by title using macOS Accessibility. To search b
 2. Confirm the add-on installation in Firefox. Private-window access is optional and off by default.
 3. Return to Raycast, choose **Check Connection**, then refresh the tab list with **⌘R**.
 
-App Hopper verifies the download’s checksum, add-on ID, and version. Firefox verifies Mozilla’s signature. Tab data travels over a local connection. Raycast saves the last completed search, including titles and URLs, on your Mac. [Signed companion 1.0.3](https://github.com/chenghsj/app-hopper/releases/tag/companion-v1.0.3)
+Setup checks the official release settings for the latest compatible companion. App Hopper verifies the download’s checksum, add-on ID, and version. Firefox verifies Mozilla’s signature. Tab data travels over a local connection. Raycast saves the last completed search, including titles and URLs, on your Mac. [Signed companion releases](https://github.com/chenghsj/app-hopper/releases)
 
 ## Updates and repair
 

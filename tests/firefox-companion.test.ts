@@ -121,7 +121,49 @@ test("release config accepts a pinned self-distributed XPI and rejects pages, in
     await assert.rejects(integration.getFirefoxCompanionRelease());
   }
   await fs.writeFile(config, JSON.stringify({ companion: release }));
-  assert.deepEqual(await integration.getFirefoxCompanionRelease(), release);
+  assert.deepEqual(await integration.getFirefoxCompanionRelease(async () => Response.error()), release);
+});
+
+test("setup resolves a newer compatible release only from the official companion feed", async (t) => {
+  const { directory, release, integration } = await fixture(t);
+  await fs.writeFile(path.join(directory, "companion-integration.json"), JSON.stringify({ companion: release }));
+  const remote = (version: string) => ({
+    ...release,
+    version,
+    xpiUrl: `https://github.com/chenghsj/app-hopper/releases/download/companion-v${version}/app-hopper-companion-${version}.xpi`,
+  });
+  const latest = remote("1.0.4");
+  let requestedUrl;
+  const selected = await integration.getFirefoxCompanionRelease(async (url: string) => {
+    requestedUrl = url;
+    return Response.json({ companion: latest });
+  });
+  assert.equal(
+    requestedUrl,
+    "https://raw.githubusercontent.com/chenghsj/app-hopper/main/assets/companion-integration.json",
+  );
+  assert.deepEqual(selected, latest);
+  for (const candidate of [
+    remote("2.0.0"),
+    remote("0.9.9"),
+    remote("1.0.0"),
+    { ...latest, sha256: "invalid" },
+    { ...latest, xpiUrl: "https://example.com/companion.xpi" },
+    { ...latest, xpiUrl: remote("1.0.5").xpiUrl },
+  ]) {
+    assert.deepEqual(
+      await integration.getFirefoxCompanionRelease(async () => Response.json({ companion: candidate })),
+      release,
+    );
+  }
+  for (const fetcher of [
+    async () => new Response("invalid JSON"),
+    async () => {
+      throw new Error("offline");
+    },
+  ]) {
+    assert.deepEqual(await integration.getFirefoxCompanionRelease(fetcher), release);
+  }
 });
 
 test("download limits also apply to chunked bodies and redirect loops, without retaining partial files", async (t) => {
@@ -202,5 +244,5 @@ test("release metadata comes from the canonical config and ignores the old Zen c
   const { directory, release, integration } = await fixture(t);
   await fs.writeFile(path.join(directory, "companion-integration.json"), JSON.stringify({ companion: release }));
   await fs.writeFile(path.join(directory, "zen-integration.json"), JSON.stringify({ companion: null }));
-  assert.deepEqual(await integration.getFirefoxCompanionRelease(), release);
+  assert.deepEqual(await integration.getFirefoxCompanionRelease(async () => Response.error()), release);
 });
