@@ -16,7 +16,7 @@ try {
     const { setInterval, clearInterval } = ChromeUtils.importESModule("resource://gre/modules/Timer.sys.mjs");
     const Services = globalThis.Services;
     if (!Services) throw new Error("AutoConfig Services API is unavailable");
-    const patches: ZenTabPatch[] = [];
+    const patches = new Map<ZenWindowWrapper, ZenTabPatch>();
     let timer: number | undefined;
     let stopped = false;
     function tick() {
@@ -71,27 +71,54 @@ try {
         else Reflect.deleteProperty(wrapper, "convert");
       };
     }
+    function patchWindow(win: ZenBrowserWindow) {
+      if (win.closed) return;
+      const manager = win.gZenWorkspaces;
+      if (!manager) return;
+      const extension = win.WebExtensionPolicy?.getByID("app-hopper-firefox@chenghsj")?.extension;
+      if (!extension?.windowManager || !extension.canAccessWindow(win)) return;
+      const wrapper = extension.windowManager.getWrapper(win);
+      if (patches.has(wrapper)) return wrapper;
+      const previous = Object.getOwnPropertyDescriptor(wrapper, "getTabs");
+      const replacement = function* () {
+        if (!extension.canAccessWindow(win)) return;
+        for (const nativeTab of manager.allStoredTabs) {
+          if (nativeTab.hasAttribute("zen-empty-tab")) continue;
+          const tab = extension.tabManager.getWrapper(nativeTab);
+          if (tab) yield tab;
+        }
+      };
+      Object.defineProperty(wrapper, "getTabs", { value: replacement, configurable: true });
+      const patch: ZenTabPatch = { wrapper, previous, replacement };
+      patches.set(wrapper, patch);
+      patch.restoreSpaceNames = addSpaceNames(wrapper, manager, extension);
+      return wrapper;
+    }
+    function restorePatch({ wrapper, previous, replacement, restoreSpaceNames }: ZenTabPatch) {
+      // A closed window's wrapper may already be inaccessible.
+      patches.delete(wrapper);
+      try {
+        restoreSpaceNames?.();
+        if (wrapper.getTabs !== replacement) return;
+        if (previous) Object.defineProperty(wrapper, "getTabs", previous);
+        else delete wrapper.getTabs;
+      } catch (error) {
+        reportError(error);
+      }
+    }
     function install() {
+      const active = new Set<ZenWindowWrapper>();
       for (const win of Services.wm.getEnumerator("navigator:browser")) {
-        const manager = win.gZenWorkspaces;
-        if (win.closed || !manager) continue;
-        const extension = win.WebExtensionPolicy?.getByID("app-hopper-firefox@chenghsj")?.extension;
-        if (!extension?.windowManager || !extension.canAccessWindow(win)) continue;
-        const wrapper = extension.windowManager.getWrapper(win);
-        if (patches.some((p) => p.wrapper === wrapper)) continue;
-        const previous = Object.getOwnPropertyDescriptor(wrapper, "getTabs");
-        const replacement = function* () {
-          if (!extension.canAccessWindow(win)) return;
-          for (const nativeTab of manager.allStoredTabs) {
-            if (nativeTab.hasAttribute("zen-empty-tab")) continue;
-            const tab = extension.tabManager.getWrapper(nativeTab);
-            if (tab) yield tab;
-          }
-        };
-        Object.defineProperty(wrapper, "getTabs", { value: replacement, configurable: true });
-        const patch: ZenTabPatch = { wrapper, previous, replacement };
-        patches.push(patch);
-        patch.restoreSpaceNames = addSpaceNames(wrapper, manager, extension);
+        try {
+          const wrapper = patchWindow(win);
+          if (wrapper) active.add(wrapper);
+        } catch (error) {
+          reportError(error);
+        }
+      }
+      // Closed windows disappear from the enumerator, and a companion reload replaces wrappers.
+      for (const patch of patches.values()) {
+        if (!active.has(patch.wrapper)) restorePatch(patch);
       }
     }
     globalThis.appHopperZenBridge = {
@@ -99,12 +126,7 @@ try {
         stopped = true;
         if (timer !== undefined) clearInterval(timer);
         Services.obs.removeObserver(startupObserver, "browser-delayed-startup-finished");
-        for (const { wrapper, previous, replacement, restoreSpaceNames } of patches) {
-          restoreSpaceNames?.();
-          if (wrapper.getTabs !== replacement) continue;
-          if (previous) Object.defineProperty(wrapper, "getTabs", previous);
-          else delete wrapper.getTabs;
-        }
+        for (const patch of patches.values()) restorePatch(patch);
         delete globalThis.appHopperZenBridge;
       },
     };

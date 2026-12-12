@@ -103,15 +103,22 @@ def main():
                                       process, "Companion did not connect")
                 first = "about:blank#app-hopper-" + token + "-first"
                 second = "about:blank#app-hopper-" + token + "-second"
+                expected = {
+                    (second, initial["secondWorkspace"]): "App Hopper Test",
+                    (first, initial["firstWorkspace"]): initial["firstWorkspaceName"],
+                }
+
                 def list_test_tabs():
                     windows = request(connection, {"command": "list"})
-                    tabs = [(window["id"], tab) for window in windows for tab in window["tabs"]]
-                    return tabs if any(tab["url"] == second for _, tab in tabs) else None
-                tabs = wait_for(list_test_tabs, process, "Inactive workspace tab missing")
-                for url, workspace, name in [(second, initial["secondWorkspace"], "App Hopper Test"),
-                                             (first, initial["firstWorkspace"], initial["firstWorkspaceName"])]:
-                    window_id, tab = next((wid, tab) for wid, tab in tabs if tab["url"] == url)
-                    assert name and (tab.get("workspaceId"), tab.get("workspace")) == (workspace, name), "Incorrect Zen Space on the listed tab"
+                    # Wait for the bridge's first poll. A synced window can list the same URLs in another Space.
+                    tabs = {(tab["url"], tab.get("workspaceId")): (window["id"], tab)
+                            for window in windows for tab in window["tabs"]}
+                    return tabs if expected.keys() <= tabs.keys() else None
+
+                tabs = wait_for(list_test_tabs, process, "Test tabs missing from their expected Zen Spaces")
+                for (url, workspace), name in expected.items():
+                    window_id, tab = tabs[url, workspace]
+                    assert name and tab.get("workspace") == name, "Incorrect Zen Space name on the listed tab"
                     assert request(connection, {"command": "focus", "windowId": window_id, "tabId": tab["id"]}) is True
                     def selected():
                         state = snapshot(profile)
