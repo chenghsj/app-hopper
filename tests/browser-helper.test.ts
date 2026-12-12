@@ -45,6 +45,85 @@ test("browser helper preserves one native session, serializes requests, and reje
   assert.equal(children.length, 3);
 });
 
+test("only a live Search list retries an Apple event timeout once, behind queued focus", async (t) => {
+  const commands: string[] = [];
+  const children: MockValue[] = [];
+  t.after(() => children.forEach((child) => child.kill()));
+  const timeout = { error: "No response", code: -1712 };
+  const tab = { id: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", title: "Fresh", url: "https://example.org" };
+  const fresh = [{ id: "10", title: "Fresh", tabs: [tab] }];
+  const replies: unknown[] = [];
+  const applescript = { OSA_TIMEOUT_MS: 1000 };
+  const load = createLoader({
+    "./applescript": applescript,
+    "../helpers/applescript": applescript,
+    "swift:../../swift/app-hopper-native": { helperExecutablePath: async () => "/fixture/browser-helper" },
+    "node:child_process": {
+      spawn: () => {
+        const child: MockValue = new EventEmitter();
+        child.stdout = new PassThrough();
+        child.stderr = new PassThrough();
+        child.stdin = new PassThrough();
+        child.stdin.on("data", (chunk: Buffer) => {
+          const [command] = JSON.parse(chunk.toString());
+          commands.push(command);
+          const reply = replies.shift();
+          if (reply !== undefined) queueMicrotask(() => child.stdout.write(JSON.stringify(reply) + "\n"));
+        });
+        child.kill = () => child.emit("exit");
+        children.push(child);
+        return child;
+      },
+    },
+  });
+  const { getNativeBrowserWindows, focusNativeBrowserTab } = load("src/browsers/native.ts");
+  const browser = { engine: "search", appName: "Search", id: "search" };
+  const search = (signal?: AbortSignal) => getNativeBrowserWindows(browser, [], signal);
+  const focus = () => focusNativeBrowserTab(browser, "10", tab.id);
+  const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+  replies.push(fresh);
+  await search();
+  commands.length = 0;
+  const first = search();
+  await tick();
+  const queuedFocus = focus();
+  await tick();
+  replies.push("ok", fresh);
+  children[0].stdout.write(JSON.stringify(timeout) + "\n");
+  await queuedFocus;
+  assert.equal((await first)[0].title, "Fresh");
+  assert.deepEqual(commands, ["list", "focus", "list"]);
+  assert.equal(children.length, 1);
+
+  replies.push(timeout, timeout);
+  await assert.rejects(search(), /No response/);
+  assert.equal(commands.length, 5);
+  const abort = new AbortController();
+  const cancelled = search(abort.signal);
+  await tick();
+  abort.abort();
+  children[0].stdout.write(JSON.stringify(timeout) + "\n");
+  await assert.rejects(cancelled, { name: "AbortError" });
+  await tick();
+  assert.equal(commands.length, 6);
+
+  replies.push({ error: "Denied", code: -1743 }, { error: "No response" }, timeout, timeout);
+  await assert.rejects(search(), /Denied/);
+  await assert.rejects(search(), /No response/);
+  await assert.rejects(focus(), /No response/);
+  await assert.rejects(getNativeBrowserWindows({ engine: "webkit", appName: "Safari" }, []), /No response/);
+  assert.deepEqual(commands.slice(6), ["list", "list", "focus", "list"]);
+
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const slow = search();
+  await tick();
+  now = applescript.OSA_TIMEOUT_MS / 2;
+  children[0].stdout.write(JSON.stringify(timeout) + "\n");
+  await assert.rejects(slow, /No response/);
+  assert.equal(commands.length, 11, "skip retry after half the helper timeout has elapsed");
+});
+
 test("a slow browser neither delays another browser nor expires its retained tab session", async (t) => {
   const children: MockValue[] = [];
   t.after(() => children.forEach((child) => child.kill()));

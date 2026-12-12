@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assetPath, readFixture, runSwiftHarness } from "./swift-harness.ts";
+import { assetPath, readAsset, readFixture, runSwiftHarness, swiftFunction } from "./swift-harness.ts";
 import createLoader from "./load-ts.ts";
 import { findAll, renderer } from "./render-ui.ts";
 import type { TestNode } from "./render-ui.ts";
@@ -9,7 +9,41 @@ test("Search combines current and parked Spaces using the window that owns each 
   assert.equal(runSwiftHarness(readFixture("search-spaces.swift"), [assetPath("search-spaces.swift")]).trim(), "ok");
 });
 
-test("Search confirms one open tab by address and preserves distinguishing suffixes and custom labels", () => {
+test("Search reads only scripted window IDs and ignores closed, foreign and unrelated descriptions", () => {
+  const source = readAsset("search-browser.swift");
+  assert.doesNotMatch(source, /CGWindowListCopyWindowInfo\(/);
+  const lookup = swiftFunction(source.replace(/^ {2}private static func /gm, "func "), "windowDescriptions").replace(
+    "CGWindowListCreateDescriptionFromArray(",
+    "fixtureDescriptions(",
+  );
+  runSwiftHarness(`
+    import CoreGraphics
+    import Foundation
+    var calls = 0
+    func fixtureDescriptions(_ ids: CFArray) -> Any? {
+      calls += 1
+      let requested = (0..<CFArrayGetCount(ids)).map { UInt(bitPattern: CFArrayGetValueAtIndex(ids, $0)) }
+      precondition(requested.sorted() == [10, 11, 12, 13])
+      return [(13, 42), (11, 77), (10, 42), (99, 42)].map { id, pid in
+        [kCGWindowNumber as String: NSNumber(value: id), kCGWindowOwnerPID as String: NSNumber(value: pid)]
+      }
+    }
+    ${lookup}
+    precondition(windowDescriptions([0, -1], pid: 42).isEmpty && calls == 0)
+    let rows = windowDescriptions([10, 11, 12, 13, 10], pid: 42)
+    precondition(rows.keys.sorted() == [10, 13] && calls == 1)
+  `);
+});
+
+test("Search switches tabs without opening its sidebar, tab bar or search field or typing a URL", () => {
+  const source = readAsset("search-browser.swift");
+  assert.equal(source.includes("Show Sidebar"), false);
+  assert.equal(source.includes("Show Tab Bar"), false);
+  assert.equal(source.includes("Search Tabs…"), false);
+  assert.equal(source.includes("AXUIElementSetAttributeValue"), false);
+});
+
+test("Search distinguishes square pins, shortened rows, tab groups and aliases and rejects ambiguous targets", () => {
   const sources = [
     "search-browser.swift",
     "search-spaces.swift",

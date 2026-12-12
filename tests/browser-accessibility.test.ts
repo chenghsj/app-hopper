@@ -7,8 +7,12 @@ function discoveryHarness(main: string) {
     [
       readFixture("native-window-discovery.swift"),
       "func AXUIElementSetAttributeValue(_ element: AXUIElement, _ attr: CFString, _ value: CFTypeRef) {}",
-      swiftFunction(source, "windowId"),
-      swiftFunction(source, "discoverAXWindows").replaceAll("ProcessInfo.processInfo.systemUptime", "fixtureTime"),
+      swiftFunction(readAsset("browser-accessibility.swift"), "windowId"),
+      swiftFunction(readAsset("browser-accessibility.swift"), "probeAXWindows").replaceAll(
+        "ProcessInfo.processInfo.systemUptime",
+        "fixtureTime",
+      ),
+      swiftFunction(source, "discoverAXWindows"),
       main,
     ].join("\n"),
   );

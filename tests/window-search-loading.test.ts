@@ -563,3 +563,127 @@ test("empty search results show the loading state until pending data has arrived
   loading = false;
   assert.equal(empty().props.title, "No Results");
 });
+
+test("cold launches show searchable apps without window actions until the desktop supplies live targets", async () => {
+  const desktop = deferred<MockValue>();
+  const firefox = { pid: native.pid, localizedName: native.app };
+  const { search, hook, writes } = fixture({
+    getRunningApplications: async () => [firefox, { pid: 42, localizedName: "Gone" }],
+    queryDesktopSnapshot: () => desktop.promise,
+  });
+  const loading = search.refresh();
+  await tick();
+  const view = renderer(emptyWindowData(), { "./use-window-search": { useWindowSearch: () => hook.render() } });
+  const rows = () => findAll(view.render(), (node) => node.type === view.ui.List.Item);
+  assert.deepEqual(
+    rows().map((row) => row.props.title),
+    ["Firefox", "Gone"],
+  );
+  assert.equal(view.render().props.isLoading, true);
+  view.render().props.onSearchTextChange("fire");
+  assert.equal(rows().length, 1);
+  assert.equal(rows()[0].props.actions, undefined);
+  assert.equal(writes.length, 0);
+  desktop.resolve({ windows: [native], applications: [firefox] });
+  await loading;
+  assert.equal(view.render().props.searchText, "fire");
+  assert.equal(findAll(rows()[0], (node) => node.props.title === "Show Browser Tabs and Windows").length, 1);
+  assert.deepEqual(
+    writes.map((snapshot) => snapshot.applications),
+    [[firefox]],
+  );
+});
+
+test("late or failed app previews cannot delay or replace a desktop, and refresh skips the preview", async () => {
+  for (const fails of [true, false]) {
+    const apps = deferred<MockValue[]>();
+    const requests: AbortSignal[] = [];
+    const { search, writes } = fixture({
+      getRunningApplications: (signal: AbortSignal) => {
+        requests.push(signal);
+        return fails ? Promise.reject(new Error("Preview unavailable")) : apps.promise;
+      },
+      queryDesktopSnapshot: async () => ({ windows: [native], applications: [] }),
+    });
+    await search.refresh();
+    assert.equal(requests[0].aborted, true);
+    apps.resolve([{ pid: 42, localizedName: "Stale" }]);
+    await tick();
+    assert.deepEqual(search.getSnapshot().data.windows, [native]);
+    assert.deepEqual(search.getSnapshot().data.applications, []);
+    await search.refresh();
+    assert.equal(requests.length, 1);
+    assert.equal(writes.length, 2);
+  }
+});
+
+test("a failed or cancelled desktop clears provisional apps without caching them", async () => {
+  for (const cancel of [false, true]) {
+    const desktop = deferred<MockValue>();
+    const { search, writes } = fixture({
+      getRunningApplications: async () => [{ pid: 42, localizedName: "Preview" }],
+      queryDesktopSnapshot: () => desktop.promise,
+    });
+    const loading = search.refresh();
+    await tick();
+    assert.equal(search.getSnapshot().data.applications.length, 1);
+    if (cancel) search.cancel();
+    desktop.reject(new Error("Desktop failed"));
+    await loading;
+    assert.deepEqual(search.getSnapshot().data.applications, []);
+    assert.deepEqual(writes, []);
+    assert.equal(search.getSnapshot().error, cancel ? undefined : "Desktop failed");
+  }
+});
+
+test("combined desktop snapshot publishes apps immediately and batches fallback and windowless AX queries once", async () => {
+  const { loadWindowData } = createLoader({})("src/window-data.ts");
+  const snapshots: MockValue[] = [];
+  const batchCalls: number[][] = [];
+  const fallbackWindow = { id: 11, pid: 30, app: "TauriApp", title: "Tauri", "has-ax-reference": false };
+  await loadWindowData((data: MockValue) => snapshots.push(data), {
+    queryWindows: async () => assert.fail("Combined desktop snapshot should replace separate queryWindows"),
+    getRunningApplications: async () =>
+      assert.fail("Combined desktop snapshot should replace separate getRunningApplications"),
+    queryDesktopSnapshot: async () => ({
+      windows: [native, fallbackWindow],
+      applications: [
+        { pid: 20, localizedName: "Firefox" },
+        { pid: 30, localizedName: "TauriApp" },
+        { pid: 40, localizedName: "Notes" },
+      ],
+    }),
+    getRunningApplicationMetadata: async () => ({}),
+    queryAXWindows: async () => assert.fail("Batched AX query should replace per-PID AppleScript calls"),
+    queryAXWindowsBatch: async (pids: number[]) => {
+      batchCalls.push(pids);
+      return {
+        30: [{ pid: 30, index: 1, title: "Tauri", subrole: "AXStandardWindow" }],
+        40: [],
+      };
+    },
+    getBrowserSummary: async () => ({ windows: 1, tabs: 1 }),
+  });
+  assert.equal(snapshots[0].applications.length, 3, "First publication already includes running applications");
+  assert.deepEqual(batchCalls, [[30, 40]], "Fallback and windowless PIDs share one native batch query");
+  assert.equal(snapshots.at(-1).axWindowsByPid[30][0].title, "Tauri");
+  assert.deepEqual(snapshots.at(-1).axWindowsByPid[40], []);
+});
+
+test("the previous desktop is only a seed until a reopened command gets its new native windows", async () => {
+  const next = deferred<MockValue[]>();
+  let calls = 0;
+  const { search, hook } = fixture(
+    { queryWindows: () => (++calls === 1 ? Promise.resolve([native]) : next.promise) },
+    { ...emptyWindowData(), windows: [native] },
+  );
+  assert.equal(hook.render(true, false).isFromCache, true);
+  await search.refresh();
+  assert.equal(hook.render().isFromCache, false);
+  const reopening = search.refresh();
+  assert.equal(hook.render().isFromCache, true, "a fast drill-down must recheck the previous desktop");
+  next.resolve([{ ...native, id: 11 }]);
+  await reopening;
+  assert.equal(hook.render().isFromCache, false);
+  hook.unmount();
+});

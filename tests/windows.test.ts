@@ -78,6 +78,38 @@ for (const method of ["activateApplication", "focusNativeWindow"] as const) {
   });
 }
 
+test("a failed hidden window focus only rechecks the selected process before falling back", async () => {
+  const hidden = { ...native, isHidden: true, space: 0 };
+  const failure = new Error("No native focus");
+  const queries: unknown[] = [];
+  const ops = operations({
+    focusNativeWindowById: async () => {
+      throw failure;
+    },
+    queryWindows: async (_signal: AbortSignal | undefined, scope: unknown) => {
+      queries.push(scope);
+      return [hidden];
+    },
+  });
+  assert.equal(await activateApplication({ ...app, windows: [hidden] }, ops), "focused");
+  assert.deepEqual(ops.calls, ["ax"]);
+  await assert.rejects(focusNativeWindow(hidden, ops), (error) => error === failure);
+  assert.deepEqual(queries, [{ pids: [native.pid] }, { pids: [native.pid] }]);
+});
+
+test("applications without direct AX references recheck only the original window owners", async () => {
+  const hidden = { ...native, "has-ax-reference": false, isHidden: true };
+  const windows = [hidden, { ...hidden, id: 11 }, { ...hidden, id: 12, pid: 21 }];
+  const ops = operations({
+    queryWindows: async (_signal: AbortSignal | undefined, scope: unknown) => {
+      assert.deepEqual(scope, { pids: [20, 21] });
+      return [hidden];
+    },
+  });
+  assert.equal(await activateApplication({ ...app, windows }, ops), "focused");
+  assert.deepEqual(ops.calls, ["ax"]);
+});
+
 test("a reused window ID from another process is treated as missing", async () => {
   const ops = operations({
     queryWindows: async () => [{ ...native, pid: 99 }],

@@ -23,6 +23,9 @@ function searchHarness(apps: AppGroup[], order: AppListOrder = "recent") {
   const state: MockValue[] = [];
   const saved: { key: string; value: AppListOrder }[] = [];
   let searches = 0;
+  let evidenceCalls = 0;
+  let indexBuilds = 0;
+  const evidenceModule = createLoader({})("src/app-window-evidence.ts");
   const searchModule = createLoader({})("src/search-results.ts");
   const useState = (initial: MockValue) => {
     const index = cursor++;
@@ -49,8 +52,19 @@ function searchHarness(apps: AppGroup[], order: AppListOrder = "recent") {
       useCallback: (fn, dependencies) => useMemo(() => fn, dependencies),
       useLayoutEffect: (effect) => effects.push(effect),
     },
+    "./app-window-evidence": {
+      ...evidenceModule,
+      buildAppWindowEvidenceMap: (...args) => {
+        evidenceCalls++;
+        return evidenceModule.buildAppWindowEvidenceMap(...args);
+      },
+    },
     "./search-results": {
       ...searchModule,
+      createApplicationSearchIndex: (...args) => {
+        indexBuilds++;
+        return searchModule.createApplicationSearchIndex(...args);
+      },
       searchApplications: (...args) => {
         searches++;
         return searchModule.searchApplications(...args);
@@ -81,6 +95,12 @@ function searchHarness(apps: AppGroup[], order: AppListOrder = "recent") {
   return {
     options,
     saved,
+    get evidenceCalls() {
+      return evidenceCalls;
+    },
+    get indexBuilds() {
+      return indexBuilds;
+    },
     get searches() {
       return searches;
     },
@@ -135,24 +155,73 @@ test("application search owns typing, enrichment, live targets, disappearance an
 
   hook.options.data.browserTabs = { safari: [{ ...browserWindow, tabs: [later, fresh] }] };
   const missing = hook.render();
-  assert.equal(rows(missing).find((row) => row.item.id === selectedId)!.unavailable, true);
-  assert.equal(missing.listProps.selectedItemId, selectedId);
+  assert.deepEqual(titles(missing), ["GitHub", "GitHub docs"]);
+  assert.equal(missing.listProps.selectedItemId, undefined);
   missing.refresh();
   const refreshed = hook.render();
   assert.equal(hook.refreshes, 1);
   assert.equal(refreshed.listProps.searchText, "github");
   assert.equal(refreshed.listProps.selectedItemId, undefined);
   assert.deepEqual(titles(refreshed), ["GitHub", "GitHub docs"]);
-  assert.equal(
-    rows(refreshed).some((row) => row.unavailable),
-    false,
-  );
   refreshed.listProps.onSearchTextChange("");
   const browsing = hook.render();
   assert.equal(browsing.hasQuery, false);
   assert.equal(browsing.arrangement.value, "name");
   assert.deepEqual(titles(browsing), ["Safari"]);
   assert.deepEqual(hook.saved, [], "typing, selection and refresh do not overwrite the saved arrangement");
+});
+
+test("replacement tab handles must identify the selected browser Space", () => {
+  const work = { workspace: "Work", workspaceId: "work" };
+  const personal = { workspace: "Personal", workspaceId: "personal" };
+  type Space = { workspace?: string; workspaceId?: string };
+  function refresh(previous: Space, ...current: Space[]) {
+    const hook = searchHarness([app(1, "Zen")]);
+    const page = { title: "Dashboard", url: "https://example.org/" };
+    const window = { id: "10", title: "Zen", tabs: [{ ...page, ...previous, id: "old" }] };
+    hook.options.data.isFromCache = true;
+    hook.options.data.browserTabs = { zen: [window] };
+    hook.render().listProps.onSearchTextChange("dashboard");
+    const initial = hook.render();
+    initial.listProps.onSelectionChange(rows(initial)[0].item.id);
+    const tabs = current.map((space, index) => ({ ...page, ...space, id: `fresh-${index}` }));
+    hook.options.data.isFromCache = false;
+    hook.options.data.browserTabs = { zen: [{ ...window, tabs }] };
+    return hook.render().listProps.selectedItemId;
+  }
+  assert.equal(refresh(work, personal), undefined);
+  assert.equal(refresh(work, { ...personal, workspace: "Work" }), undefined);
+  assert.equal(refresh({ workspace: "Work" }, { workspace: "Personal" }), undefined);
+  assert.equal(refresh(work, {}), undefined);
+  assert.equal(refresh(work, personal, work), "tab:zen:10:fresh-1");
+  assert.equal(refresh(work, { ...work, workspace: "Renamed" }), "tab:zen:10:fresh-0");
+  assert.equal(refresh({ workspace: "Work" }, work), "tab:zen:10:fresh-0");
+  assert.equal(refresh({ workspace: "Work" }, work, { ...work, workspaceId: "other" }), undefined);
+  assert.equal(refresh(work, work, work), undefined);
+});
+
+test("a vanished tab never transfers selection across live IDs, ambiguous matches or missing URLs", () => {
+  const page = { title: "Inbox", url: "https://example.org/" };
+  const other = { ...page, id: "10:ax:other" };
+  function refresh(cached: boolean, oldUrl: string, duplicateBefore: boolean, duplicateAfter: boolean) {
+    const hook = searchHarness([app(1, "Safari")]);
+    const old = { ...page, url: oldUrl, id: "10:ax:old" };
+    const fresh = { ...page, id: "10:ax:fresh" };
+    const window = { id: "10", title: "Mail", tabs: duplicateBefore ? [old, other] : [old] };
+    hook.options.data.isFromCache = cached;
+    hook.options.data.browserTabs = { safari: [window] };
+    hook.render().listProps.onSearchTextChange("inbox");
+    hook.render().listProps.onSelectionChange("tab:safari:10:10:ax:old");
+    hook.options.data.isFromCache = false;
+    hook.options.data.browserTabs = { safari: [{ ...window, tabs: duplicateAfter ? [other, fresh] : [fresh] }] };
+    return hook.render().listProps.selectedItemId;
+  }
+  assert.equal(refresh(false, page.url, false, false), undefined);
+  assert.equal(refresh(false, page.url, true, true), undefined);
+  assert.equal(refresh(true, "", false, false), undefined);
+  assert.equal(refresh(true, page.url, true, true), undefined);
+  assert.equal(refresh(true, page.url, true, false), undefined);
+  assert.equal(refresh(true, page.url, false, false), "tab:safari:10:10:ax:fresh");
 });
 
 test("typing computes search once and new observations invalidate the reused result", () => {
@@ -206,7 +275,9 @@ test("application search follows incoming app order until interaction and clears
   assert.deepEqual(titles(reordered), ["Editor", "Notes"]);
   reordered.listProps.onSelectionChange(editor.id);
   hook.options.apps = [notes];
-  assert.equal(rows(hook.render())[0].unavailable, true);
+  const vanished = hook.render();
+  assert.deepEqual(titles(vanished), ["Notes"]);
+  assert.equal(vanished.listProps.selectedItemId, undefined);
   hook.render().listProps.onSearchTextChange("missing");
   const empty = hook.render();
   assert.deepEqual(empty.groups, []);
@@ -238,4 +309,22 @@ test("changing arrangement during search keeps the query and applies grouping wh
   );
   assert.deepEqual(titles(browsing), ["Notes", "Safari"]);
   assert.deepEqual(hook.saved, [{ key: "app-list-order", value: "space" }]);
+});
+
+test("typing across queries reuses precomputed window evidence and search index until observations change", () => {
+  const hook = searchHarness([app(1, "Safari"), app(2, "Notes")]);
+  hook.options.data.browserTabs = {
+    safari: [{ id: "10", title: "Work", tabs: [{ id: "10:ax:1", title: "GitHub Docs", url: "https://github.com" }] }],
+  };
+  hook.options.data.browserCounts = { safari: { windows: 1, tabs: 1 } };
+  let view = hook.render();
+  assert.equal(hook.evidenceCalls, 1);
+  assert.equal(hook.indexBuilds, 1);
+  for (const query of ["g", "gi", "git", "github"]) {
+    view.listProps.onSearchTextChange(query);
+    view = hook.render();
+  }
+  assert.deepEqual(titles(view), ["GitHub Docs"]);
+  assert.equal(hook.evidenceCalls, 1, "Keystrokes must not rebuild app window evidence");
+  assert.equal(hook.indexBuilds, 1, "Keystrokes must not re-normalize target fields");
 });

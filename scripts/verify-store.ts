@@ -9,6 +9,7 @@ verifyStoreTracking(root);
 const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: root }).toString().split("\0").filter(Boolean);
 const required = [
   ...verifyStoreMetadata(root),
+  "assets/app-hopper-zen.cfg",
   "swift/app-hopper-native/Package.swift",
   "swift/app-hopper-native/Package.resolved",
 ];

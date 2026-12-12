@@ -44,6 +44,8 @@ Run `npm run build:companion` to produce the shared add-on in `dist/companion/ex
 
 For Zen Console probes, run `npm run build:privileged` and use the JavaScript in `dist/privileged/`. With Zen installed and its local helper prepared, `npm run verify:zen-workspaces` tests switching between Spaces in a disposable profile.
 
+After changing `companion/zen-workspace-bridge/bridge.ts`, run `node --import tsx scripts/zen-workspace-bridge.ts bundle` to regenerate `assets/app-hopper-zen.cfg`. Review the generated script and copy the printed SHA-256 into `bundledHash` in `src/browsers/zen-workspace-files.ts`. Run `npm test` to check that the source, asset and checksum agree. Include the asset in the Store export.
+
 ## Raycast distribution
 
 1. Run the local checks above. For Firefox or Zen integration changes, complete the [companion release and Setup checks](release-automation.md#before-submitting-a-store-update). Add new source files, listing assets and screenshots to Git. Commit Swift sources and `Package.resolved`.
