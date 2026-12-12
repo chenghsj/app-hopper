@@ -88,6 +88,8 @@ test("root loading and browser navigation share a scan, replace the seed with em
     react: {
       useRef: (value: MockValue) => (initial ??= { current: value }),
       useCallback: (fn: MockValue) => fn,
+      useEffect: () => {},
+      useSyncExternalStore: (_subscribe, get) => get(),
     },
     "@raycast/utils": {
       useCachedPromise: (fn, args, options) => {
@@ -162,6 +164,8 @@ test("navigation rejects a different browser seed and does not consume an obsole
       react: {
         useRef: (value: MockValue) => (initial ??= { current: value }),
         useCallback: (fn: MockValue) => fn,
+        useEffect: () => {},
+        useSyncExternalStore: (_subscribe, get) => get(),
       },
       "@raycast/utils": {
         useCachedPromise: (fn, args, options) => {

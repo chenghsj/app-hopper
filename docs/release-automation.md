@@ -24,7 +24,13 @@ In GitHub **Settings → Secrets and variables → Actions**, set `WEB_EXT_API_K
 
 Signing submits the add-on and matching reviewer source to Mozilla. **A sign-only run uses that version number.** Save the returned XPI to publish the same version later.
 
-A full release publishes the signed XPI, reviewer source ZIP and `SHA256SUMS` under `companion-v<VERSION>`. The workflow verifies the public download, then commits its URL, version and checksum to `assets/companion-integration.json`. Submit a Raycast update to deliver that pin.
+A full release publishes the signed XPI, reviewer source ZIP and `SHA256SUMS` under `companion-v<VERSION>`. The workflow verifies the public download, then commits its URL, version and checksum to `assets/companion-integration.json` on `main`. Firefox and Zen Setup read that file when opened or refreshed. They accept newer releases in the bundled major version and use the bundled release if the feed is unavailable or incompatible. Keep companion changes backward compatible within a major version.
+
+## Before submitting a Store update
+
+1. Compare the companion source version with the published signed XPI and the official download settings. If the Store change depends on a newer companion, finish its Mozilla signing and GitHub release first.
+2. Download the public XPI without credentials. Check its add-on ID, version and SHA-256 against the intended release and download settings.
+3. Verify which version the Store build offers for a new Firefox or Zen setup and for a connected older companion. Record the result in the Store PR. For Store builds with dynamic lookup, compatible companion-only releases use the same install and update actions without another Store PR. Older Store builds with a fixed download require a Store update.
 
 ## Failures and recovery
 

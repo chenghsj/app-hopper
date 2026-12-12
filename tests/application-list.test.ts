@@ -32,21 +32,22 @@ const items = (view: ReturnType<typeof renderer>, tree: TestNode) =>
 const action = (view: ReturnType<typeof renderer>, row: TestNode, title: string) =>
   findAll(row, (node) => node.type === view.ui.Action && node.props.title === title)[0];
 
-test("the app list opens one cleanup confirmation from any app and displays both browser results", async () => {
+test("global cleanup is only available inside Manage Browser Integrations and still requires confirmation", async () => {
   const title = "Remove All Browser Integrations";
   const removed: string[] = [];
   const prompts: string[] = [];
   let allow = false;
   let popped = false;
-  const pushed: TestNode[] = [];
+  const IntegrationAction = () => {};
   const mocks = {
+    "./firefox-integration": { FirefoxIntegrationAction: IntegrationAction },
     "@raycast/api": {
       Alert: { ActionStyle: { Destructive: "destructive" } },
       confirmAlert: async ({ title }: { title: string }) => {
         prompts.push(title);
         return allow;
       },
-      useNavigation: () => ({ push: (page: TestNode) => pushed.push(page), pop: () => (popped = true) }),
+      useNavigation: () => ({ pop: () => (popped = true) }),
     },
     "./browser-integration-cleanup": {
       removeBrowserIntegration: async (id: string) => {
@@ -55,22 +56,45 @@ test("the app list opens one cleanup confirmation from any app and displays both
       },
     },
   };
-  const view = renderer(snapshot([native(1, "ChatGPT"), native(2, "Firefox")]), mocks);
+  const view = renderer(
+    snapshot([native(1, "ChatGPT", { title: "Sample document" }), native(2, "Firefox"), native(3, "Zen")]),
+    mocks,
+  );
   const rows = items(view, view.render());
-  for (const row of rows) assert(action(view, row, title));
-  const cleanup = action(view, rows[0], title);
-  assert.notEqual(findAll(rows[0], (node) => node.type === view.ui.Action)[0], cleanup);
+  const manage = (row: TestNode) => {
+    assert.equal(action(view, row, title), undefined);
+    const [open] = findAll(
+      row,
+      (node) => node.type === view.ui.Action.Push && node.props.title === "Manage Browser Integrations",
+    );
+    assert(open);
+    assert.equal(open.props.style, undefined);
+    return open;
+  };
+  for (const row of rows) manage(row);
+  view.render().props.onSearchTextChange("Sample document");
+  manage(items(view, view.render())[0]);
+  view.render().props.onSearchTextChange("no-such-app");
+  manage(view.render());
+  const page = manage(rows[0]).props.target;
+  const result = renderer({}, mocks, "src/manage-zen-integration.tsx", "default", page.props);
+  const manager = result.render();
+  assert.equal(manager.props.navigationTitle, "Manage Browser Integrations");
+  const options = findAll(manager, (node) => node.type === result.ui.Action || node.type === IntegrationAction);
+  assert.deepEqual(
+    options.map((node) => node.props.browserId ?? node.props.title),
+    ["firefox", "zen", title],
+  );
+  const cleanup = action(result, manager, title);
+  assert.equal(cleanup.props.style, "destructive");
+  assert.deepEqual(prompts, []);
+  assert.deepEqual(removed, []);
   await cleanup.props.onAction();
-  assert.equal(pushed.length, 0);
   assert.deepEqual(removed, []);
   allow = true;
   await cleanup.props.onAction();
   assert.deepEqual(prompts, ["Remove Firefox and Zen Integrations?", "Remove Firefox and Zen Integrations?"]);
   assert.deepEqual(removed, ["firefox", "zen"]);
-  assert.equal(pushed.length, 1);
-  const result = renderer({}, mocks, "src/manage-zen-integration.tsx", "default", pushed[0].props);
-  assert(result.render().props.isLoading);
-  await pushed[0].props.initialCleanup;
   const completed = result.render();
   assert.match(completed.props.markdown, /Removed firefox helper/);
   assert.match(completed.props.markdown, /Removed zen helper/);
@@ -127,7 +151,7 @@ test("cached applications remain visible while their snapshot refreshes", () => 
   assert.equal(findAll(tree, (node) => node.type === view.ui.List.EmptyView).length, 0);
 });
 
-test("background updates keep selected app positions and never replace a vanished target with another action", () => {
+test("background updates keep selected app positions and remove vanished apps immediately", () => {
   const data = { ...snapshot([native(1, "Notes"), native(2, "Editor")]), applicationOrder: [1, 2] };
   const view = renderer(data);
   const first = view.render();
@@ -143,18 +167,12 @@ test("background updates keep selected app positions and never replace a vanishe
   assert.equal(updated.props.selectedItemId, selected);
   data.windows = [native(2, "Editor"), native(3, "Mail")];
   const missing = view.render();
-  const placeholder = items(view, missing)[0];
-  assert.equal(placeholder.props.id, selected);
-  assert.equal(placeholder.props.subtitle, "No longer available");
-  assert.equal(action(view, placeholder, "Activate Application"), undefined);
-  assert.equal(missing.props.selectedItemId, selected);
-  action(view, placeholder, "Refresh List").props.onAction();
-  const refreshed = view.render();
   assert.deepEqual(
-    items(view, refreshed).map((row) => row.props.title),
+    items(view, missing).map((row) => row.props.title),
     ["Editor", "Mail"],
   );
-  assert.equal(refreshed.props.selectedItemId, undefined);
+  assert(items(view, missing).every((row) => row.props.subtitle !== "No longer available"));
+  assert.equal(missing.props.selectedItemId, undefined);
 });
 
 test("cached rows stay visible while setup is checked but cannot activate until ready", () => {
@@ -413,7 +431,10 @@ test("a browser with no tab windows offers the app action rather than an empty d
   const view = renderer(snapshot([native(1, "Google Chrome")], { browserCounts: { chrome: { windows: 0 } } }));
   const row = items(view, view.render())[0];
   assert(action(view, row, "Show Application"));
-  assert.equal(findAll(row, (node) => node.type === view.ui.Action.Push).length, 0);
+  assert.deepEqual(
+    findAll(row, (node) => node.type === view.ui.Action.Push).map((node) => node.props.title),
+    ["Manage Browser Integrations"],
+  );
 });
 
 test("windowless Firefox and Zen retain integration setup in the app list and app-name search", () => {
@@ -701,4 +722,47 @@ test("browser cache keys change with the window snapshot instead of reusing a st
   }
   assert.notEqual(requests[0].args[1], requests[1].args[1]);
   assert.equal(requests[1].options.keepPreviousData, false);
+});
+
+test("selecting the first cached app during launch does not freeze the old recent order", () => {
+  const data = { ...snapshot([native(1, "Notes"), native(2, "Editor")]), applicationOrder: [1, 2], isLoading: true };
+  const view = renderer(data, {
+    "./use-window-search": { useWindowSearch: () => data },
+  });
+  const initial = view.render();
+  const selected = items(view, initial)[0].props.id;
+  initial.props.onSelectionChange(selected);
+  data.applicationOrder = [2, 1];
+  data.isLoading = false;
+  const latest = view.render();
+  assert.deepEqual(
+    items(view, latest).map((row) => row.props.title),
+    ["Editor", "Notes"],
+  );
+  assert.equal(latest.props.selectedItemId, selected);
+});
+
+test("opening a window list from cached app or search rows requests live discovery", () => {
+  const data = { ...snapshot([native(1, "Editor"), native(1, "Editor", { id: 11 })]), isFromCache: true };
+  const view = renderer(data);
+  const targets = () => findAll(view.render(), (node) => node.props.title === "Show Windows");
+  assert.equal(targets()[0].props.target.props.revalidateOnMount, true);
+  view.render().props.onSearchTextChange("Editor window");
+  assert.equal(targets()[0].props.target.props.revalidateOnMount, true);
+  data.isFromCache = false;
+  assert.equal(targets()[0].props.target.props.revalidateOnMount, false);
+});
+
+test("cached browser rows display known tabs but never constrain a new scan to old native windows", () => {
+  const windows = [native(1, "Google Chrome")];
+  const browserTabs = { chrome: [{ id: "10", title: "Work", tabs: [{ id: "1", title: "Docs", url: "" }] }] };
+  const data = { ...snapshot(windows), browserTabs, isFromCache: true };
+  const view = renderer(data);
+  const seed = () =>
+    findAll(view.render(), (node) => node.props.title === "Show Browser Tabs and Windows")[0].props.target.props
+      .initialSnapshot;
+  assert.equal(seed().nativeWindows, undefined);
+  assert.deepEqual(seed().windows, browserTabs.chrome);
+  data.isFromCache = false;
+  assert.deepEqual(seed().nativeWindows, windows);
 });

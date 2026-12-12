@@ -11,7 +11,8 @@ struct FixtureApplication {
   init?(processIdentifier: Int32) {
     bundleURL = URL(fileURLWithPath: processIdentifier == 20 ? "/Applications/Target.app" : "/Applications/Other.app")
     isHidden = [30, 60].contains(processIdentifier)
-    activationPolicy = processIdentifier == 80 ? .accessory : .regular
+    // Hidden (30) and cross-Space (40) accessories still need remote discovery.
+    activationPolicy = [30, 40, 80].contains(processIdentifier) ? .accessory : .regular
   }
 }
 func CGSMainConnectionID() -> Int32 { 1 }
@@ -41,9 +42,12 @@ func fixtureWindowInfo(_ options: CGWindowListOption, _ relative: CGWindowID) ->
 func AXIsProcessTrusted() -> Bool { true }
 let discoveryLock = NSLock()
 var discoveredPids = Set<Int32>()
-func discoverAXWindowElements(pid: Int32, expectedWindowIds: Set<CGWindowID>) -> [CGWindowID: CGWindowID] {
+var skipEmptyPids = Set<Int32>()
+func discoverAXWindowElements(pid: Int32, expectedWindowIds: Set<CGWindowID>,
+                              skipProbesIfWindowListEmpty: Bool) -> [CGWindowID: CGWindowID] {
   discoveryLock.lock()
   discoveredPids.insert(pid)
+  if skipProbesIfWindowListEmpty { skipEmptyPids.insert(pid) }
   discoveryLock.unlock()
   return Dictionary(uniqueKeysWithValues: expectedWindowIds.filter { ![16, 17, 20, 25, 26, 27, 28].contains($0) }.map { ($0, $0) })
 }

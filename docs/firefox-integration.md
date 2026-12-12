@@ -8,12 +8,13 @@ App Hopper can find Firefox tabs by title using macOS Accessibility. To search b
 2. Confirm the add-on installation in Firefox. Private-window access is optional and off by default.
 3. Return to Raycast, choose **Check Connection**, then refresh the tab list with **⌘R**.
 
-App Hopper verifies the download’s checksum, add-on ID, and version. Firefox verifies Mozilla’s signature. Tab data travels over a local connection. Raycast saves the last completed search, including titles and URLs, on your Mac. [Signed companion 1.0.3](https://github.com/chenghsj/app-hopper/releases/tag/companion-v1.0.3)
+Setup checks the official release settings for the latest compatible companion. App Hopper verifies the download’s checksum, add-on ID, and version. Firefox verifies Mozilla’s signature. Tab data travels over a local connection. Raycast saves the last completed search, including titles and URLs, on your Mac. [Signed companion releases](https://github.com/chenghsj/app-hopper/releases)
 
 ## Updates and repair
 
 - **Update Firefox Companion** appears when App Hopper offers a newer version. Confirm the update in Firefox.
-- If the helper stops connecting or you move App Hopper, choose **Repair Local Helper**. Click the companion’s toolbar button or restart Firefox, then choose **Check Connection**.
+- If the helper stops connecting or Setup reports a missing or damaged helper, choose **Repair Local Helper**. Click the companion’s toolbar button or restart Firefox, then choose **Check Connection**.
+- The Store and development builds can share a working helper. Updating the companion keeps the existing helper registration.
 
 <details>
 <summary>Local files used by Firefox</summary>
@@ -24,9 +25,11 @@ Under `~/Library/Application Support/`, Firefox reads `Mozilla/NativeMessagingHo
 
 ## Removal
 
-For Firefox alone, choose **Set up Firefox Integration → Remove Local Integration**. Then choose **Manage Firefox Companion** and remove the add-on in each profile.
+Open the Firefox profiles you use. Select Firefox in App Hopper and choose **⌘K → Set up Firefox Integration → ⌘K → Remove Firefox Integration**. This removes the Firefox helper and cached installers and asks connected companions to uninstall. Zen stays unchanged.
 
-To clean up Firefox and Zen together, open the profiles you use. In App Hopper’s main list, press **⌘K → Remove All Browser Integrations → Remove Both Integrations**. Open `about:addons` to remove companion 1.0.3, copies in disconnected profiles, or an installed copy restored after removing a temporary add-on.
+To remove both integrations, open your Zen profiles too. From the main list, choose **⌘K → Manage Browser Integrations**, then **⌘K → Remove All Browser Integrations → Remove Both Integrations**. This also removes the Zen Workspace Bridge. Removing a shared helper affects all copies of App Hopper using it.
+
+Follow the cleanup report. Choose **Manage Firefox Companion** to open `about:addons`. Remove companion 1.0.3, copies in disconnected profiles, or an installed copy restored after removing a temporary add-on.
 
 ## Release preparation
 

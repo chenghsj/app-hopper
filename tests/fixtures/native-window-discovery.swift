@@ -25,6 +25,7 @@ func AXUIElementSetMessagingTimeout(_ element: AXUIElement, _ timeout: Double) {
   element.timeout = timeout
 }
 func copyAttr(_ element: AXUIElement, _ attribute: String) -> Any? {
+  if attribute == kAXWindowsAttribute && route == "failed" { return nil }
   if attribute == kAXWindowsAttribute { return ["windows", "slow"].contains(route) ? [AXUIElement(1)] : [] }
   if attribute == kAXMainWindowAttribute && route == "main" { return AXUIElement(1) }
   if attribute == kAXFocusedWindowAttribute && route == "focused" { return AXUIElement(1) }

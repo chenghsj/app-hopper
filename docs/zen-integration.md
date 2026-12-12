@@ -4,9 +4,11 @@
 
 Keep Zen’s sidebar and its Space buttons visible. In App Hopper, type a Space name or a tab title, then press **Return** to switch to that tab. Raycast’s Accessibility permission is enough for this.
 
+In Compact Mode, press **⌥⌘S** in Zen to show the sidebar without turning off Compact Mode. Return to App Hopper and press **⌘R**. Press **⌥⌘S** again in Zen to hide the sidebar.
+
 ## Setup
 
-Install the optional companion to search background URLs, including when Compact Mode hides the sidebar.
+The optional companion adds URL search for background tabs in the current Space. When the sidebar is hidden, the companion alone can miss other Spaces. To search those Spaces with the sidebar hidden, see the [local cross-workspace bridge](#local-cross-workspace-bridge).
 
 1. Select Zen in App Hopper. Press **⌘K → Set up Zen Integration → Enable Zen Integration**.
 2. Confirm installation in Zen. Repeat in each profile you use. Private-window access is optional.
@@ -16,15 +18,32 @@ If the connection fails, choose **Repair Local Helper**, click the companion’s
 
 ## Remove Zen integration
 
-Open the profiles you use first. For Zen alone, choose **Set up Zen Integration → Remove Zen Integration Completely**. To remove both browser integrations, press **⌘K → Remove All Browser Integrations** on an app in the main list.
+Open the Zen profiles you use. Select Zen in App Hopper and choose **⌘K → Set up Zen Integration**. Press **⌘K** again and choose what to remove.
+
+- **Remove Workspace Bridge** keeps the companion and local helper installed.
+- **Remove Zen Integration** removes the bridge, local helper and cached installers, and asks connected Zen companions to uninstall. Firefox stays unchanged.
+
+To remove both integrations, open your Firefox profiles too. From the main list, choose **⌘K → Manage Browser Integrations**, then **⌘K → Remove All Browser Integrations → Remove Both Integrations**. Removing a shared helper affects all copies of App Hopper using it.
 
 Follow the cleanup report. Remove companion 1.0.3 and copies in disconnected profiles through each profile’s `about:addons`. After removing a temporary add-on, check for a restored copy. Restart Zen if App Hopper removed a workspace bridge.
 
 ## Local cross-workspace bridge
 
-The optional bridge exposes tabs from other Spaces to the companion when the sidebar is hidden. Signed companion **1.0.3** can list and switch to those tabs. Development companion **1.0.4** can also read their Space names.
+The optional bridge lets the companion search other Spaces with the sidebar hidden. App Hopper includes the bridge. You can install, update and remove it in Raycast without a source checkout, Node.js or Terminal.
 
-The bridge adds two AutoConfig files inside `Zen.app` and disables the AutoConfig sandbox for its startup script. Zen updates may remove these files. From the source checkout, choose the command you need.
+Installing the bridge writes two files inside `Zen.app` and **disables the AutoConfig sandbox** so its startup script can run with browser privileges. This affects all profiles using that copy of Zen. If you prefer to keep the sandbox enabled, [show the sidebar](#cross-space-search-with-accessibility).
+
+1. [Connect the companion](#setup). Companion **1.0.3** can list and switch to tabs in other Spaces. For Space names, use **1.0.4** or later. If prompted, choose **Update Zen Companion** and confirm in Zen.
+2. Select Zen in App Hopper and press **⌘K → Set up Zen Integration**. Choose **Install Workspace Bridge** or **Update Workspace Bridge** from **⌘K**. Check the Zen path and confirm.
+3. Quit Zen completely and reopen it. In **Set up Zen Integration**, press **⌘R**. **Connected** describes the companion. **Installed** means the bridge files match the bundled version. To test the bridge, hide the sidebar and search for a tab in another Space.
+
+Zen updates can remove the files. Check this screen to reinstall or repair the bridge. App Hopper stops if it detects another AutoConfig setup or files it does not own. Installation requires write access to the selected copy of Zen.
+
+To keep the companion and local helper, choose **⌘K → Remove Workspace Bridge** in **Set up Zen Integration**, then restart Zen. This removes only `defaults/pref/app-hopper-zen.js` and `app-hopper-zen.cfg` under `Zen.app/Contents/Resources/`.
+
+### Developer commands
+
+From a source checkout with dependencies installed, the following commands target `/Applications/Zen.app`.
 
 | Action                | Command                                                     |
 | --------------------- | ----------------------------------------------------------- |
@@ -32,6 +51,6 @@ The bridge adds two AutoConfig files inside `Zen.app` and disables the AutoConfi
 | Check installed files | `node --import tsx scripts/zen-workspace-bridge.ts status`  |
 | Remove                | `node --import tsx scripts/zen-workspace-bridge.ts remove`  |
 
-Restart Zen after installing or removing the bridge. To try 1.0.4, run `npm run build:zen`, choose **Prepare Local Helper** or **Repair Local Helper** in Raycast, then load `dist/companion/extension/manifest.json` through Zen’s `about:debugging` → **This Firefox** → **Load Temporary Add-on**. Reload temporary add-ons after each restart.
+Restart Zen after installing, updating or removing the bridge.
 
 If you previously installed **App Hopper Zen Companion** (`app-hopper-zen@chenghsj`), remove it, repair the helper, and install the shared companion. Update the bridge if you use it. [Compatibility checks](compatibility.md#current-evidence)

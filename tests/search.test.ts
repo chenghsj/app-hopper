@@ -779,7 +779,7 @@ test("live tab references replace vanished unselected search rows without duplic
   assert.equal(focused[0][2], live, "the remaining action must use the exact live reference");
 });
 
-test("only the selected missing target stays unavailable until selection moves to a live result", async () => {
+test("refreshed tab handles seamlessly replace selected cached rows without showing unavailable items", async () => {
   const cached = ["one", "two", "three"].map((id) => ({
     id: `10:ax:cached-${id}`,
     title: "Shortcut Override for Netflix",
@@ -787,6 +787,7 @@ test("only the selected missing target stays unavailable until selection moves t
   }));
   const data = {
     ...snapshot,
+    isFromCache: true,
     windows: [native(10, 1, "Google Chrome", cached[0].title)],
     browserTabs: { chrome: [{ id: "10", title: cached[0].title, tabs: cached }] },
   };
@@ -796,29 +797,41 @@ test("only the selected missing target stays unavailable until selection moves t
   view.render().props.onSelectionChange(selected.props.id);
 
   const live = cached.map((tab, index) => ({ ...tab, id: `10:ax:live-${index}` }));
-  data.browserTabs.chrome[0].tabs = live;
+  data.isFromCache = false;
+  data.browserTabs.chrome = [{ ...data.browserTabs.chrome[0], tabs: live }];
   const updated = view.render();
   const hits = rows(view, updated);
-  assert.equal(hits.length, 4, "keep three distinct live tabs, even with identical titles and URLs");
-  assert.equal(updated.props.selectedItemId, selected.props.id);
-  assert.equal(hits[0].props.subtitle, "No longer available");
-  assert.equal(findAll(hits[0], (node) => node.props.title === "Switch to Tab").length, 0);
-
-  updated.props.onSelectionChange(hits[1].props.id);
-  const moved = view.render();
-  const current = rows(view, moved);
-  assert.equal(moved.props.selectedItemId, hits[1].props.id);
-  assert.equal(current.length, 3);
-  assert(current.every((row) => row.props.subtitle !== "No longer available"));
-  await findAll(current[0], (node) => node.props.title === "Switch to Tab")[0].props.onAction();
+  assert.equal(hits.length, 3, "keep only the three live tabs without a stale unavailable placeholder");
+  assert.equal(updated.props.selectedItemId, undefined, "ambiguous identical tabs clear selection cleanly");
+  assert(hits.every((row) => row.props.subtitle !== "No longer available"));
+  await findAll(hits[0], (node) => node.props.title === "Switch to Tab")[0].props.onAction();
   assert.equal(focused[0][2], live[0]);
 
-  data.browserTabs.chrome[0].tabs = [live[0]];
-  assert.equal(rows(view, view.render()).length, 1, "later updates also remove unselected closed tabs");
-  assert.equal(rows(view, view.render()).length, 1, "removed rows must not return on the next render");
+  // Unique cached tab selection transfers seamlessly to the matching live handle even when ranked below a new tab.
+  const cachedUnique = { id: "10:ax:cached-ref", title: "Reference", url: "https://github.com/ref" };
+  data.isFromCache = true;
+  data.browserTabs.chrome = [{ ...data.browserTabs.chrome[0], tabs: [cachedUnique] }];
+  const reopened = renderer(data);
+  const [selectedUnique] = search(reopened, "github");
+  reopened.render().props.onSelectionChange(selectedUnique.props.id);
+  const liveHigher = { id: "10:ax:live-top", title: "GitHub Home", url: "https://github.com" };
+  const liveUnique = { ...cachedUnique, id: "10:ax:live-ref" };
+  data.isFromCache = false;
+  data.browserTabs.chrome = [{ ...data.browserTabs.chrome[0], tabs: [liveHigher, liveUnique] }];
+  const transferred = reopened.render();
+  assert.deepEqual(
+    rows(reopened, transferred).map((row) => row.props.title),
+    ["GitHub Home", "Reference"],
+  );
+  assert.equal(transferred.props.selectedItemId, `tab:chrome:10:${liveUnique.id}`);
+
+  data.browserTabs.chrome[0].tabs = [liveHigher];
+  const afterClose = reopened.render();
+  assert.equal(rows(reopened, afterClose).length, 1, "closed selected tabs disappear immediately");
+  assert.equal(afterClose.props.selectedItemId, undefined);
 });
 
-test("typing keeps results ranked while new browser matches arrive and preserves exact selected targets", async () => {
+test("typing keeps results ranked while new browser matches arrive and removes closed selected tabs immediately", async () => {
   const original = { id: "10:ax:one", title: "Reference", url: "https://github.com/one" };
   const fresh = { id: "10:ax:two", title: "GitHub docs", url: "https://example.com" };
   const data = {
@@ -849,16 +862,18 @@ test("typing keeps results ranked while new browser matches arrive and preserves
   assert.equal(focused[0][2].id, original.id);
   data.browserTabs.safari[0].tabs = [fresh];
   const missing = view.render();
-  const unavailable = rows(view, missing).find((row) => row.props.id === first.props.id)!;
-  assert.equal(unavailable.props.subtitle, "No longer available");
-  assert.equal(findAll(unavailable, (node) => node.props.title === "Switch to Tab").length, 0);
+  assert.deepEqual(
+    rows(view, missing).map((row) => row.props.title),
+    ["GitHub docs"],
+  );
+  assert.equal(missing.props.selectedItemId, undefined);
   assert.deepEqual(
     search(view, "github docs").map((row) => row.props.title),
     ["GitHub docs"],
   );
 });
 
-test("tab enrichment keeps a held native window focusable and updates its live metadata", async () => {
+test("tab enrichment keeps a held native window focusable and removes it when closed", async () => {
   const data = {
     ...snapshot,
     windows: [native(10, 1, "Safari", "Project")],
@@ -898,9 +913,9 @@ test("tab enrichment keeps a held native window focusable and updates its live m
   assert.deepEqual(focused, [latest]);
   data.windows = [];
   data.browserTabs = {};
-  const missing = rows(view, view.render())[0];
-  assert.equal(missing.props.subtitle, "No longer available");
-  assert.equal(findAll(missing, (node) => node.props.title === "Focus Window").length, 0);
+  const afterClose = view.render();
+  assert.deepEqual(rows(view, afterClose), []);
+  assert.equal(afterClose.props.selectedItemId, undefined);
 });
 
 test("held tabs keep their action when their title stops matching but the tab still exists", async () => {
@@ -932,7 +947,7 @@ test("held tabs keep their action when their title stops matching but the tab st
   );
 });
 
-test("a reused AX index cannot silently retarget the selected search result", () => {
+test("a reused AX index removes the vanished window without silently retargeting selection", () => {
   const old = { pid: 3, index: 1, title: "Project old", subrole: "AXStandardWindow" };
   const data = {
     ...snapshot,
@@ -948,11 +963,44 @@ test("a reused AX index cannot silently retarget the selected search result", ()
   const targets = rows(view, updated);
   assert.deepEqual(
     targets.map((row) => row.props.title),
-    ["Project new", "Project old"],
+    ["Project new"],
   );
-  const unavailable = targets.find((row) => row.props.id === first.props.id)!;
-  assert.equal(unavailable.props.subtitle, "No longer available");
-  assert.equal(findAll(unavailable, (node) => node.props.title === "Focus Window").length, 0);
-  assert.notEqual(targets[0].props.id, targets[1].props.id);
-  assert.equal(updated.props.selectedItemId, first.props.id);
+  assert.notEqual(targets[0].props.id, first.props.id);
+  assert.equal(updated.props.selectedItemId, undefined);
+});
+
+test("ASCII fast-path normalization matches Unicode NFKC and rendering reuses per-app window evidence", () => {
+  const { normalizeSearchText } = createLoader({})("src/helpers/search.ts");
+  const allAscii = Array.from({ length: 128 }, (_, code) => String.fromCharCode(code)).join("");
+  for (const sample of [allAscii, "GitHub_Project-2026:v1.2/docs", "Ｈｅｒｄｒ ﬁle ＰＲＯＪＥＣＴ ① 預覽程式"]) {
+    assert.equal(normalizeSearchText(sample), sample.normalize("NFKC").toLowerCase());
+  }
+
+  const evidenceModule = createLoader({})("src/app-window-evidence.ts");
+  let evidenceCalls = 0;
+  const manyTabs = Array.from({ length: 40 }, (_, index) => ({
+    id: `10:ax:tab-${index}`,
+    title: `GitHub issue ${index}`,
+    url: `https://github.com/issues/${index}`,
+  }));
+  const view = renderer(
+    {
+      ...snapshot,
+      browserTabs: { safari: [{ id: "10", title: "Work", tabs: manyTabs }] },
+    },
+    {
+      "./app-window-evidence": {
+        ...evidenceModule,
+        getAppWindowEvidence: (...args: MockValue[]) => {
+          evidenceCalls++;
+          return evidenceModule.getAppWindowEvidence(...args);
+        },
+      },
+    },
+  );
+  evidenceCalls = 0;
+  const hits = search(view, "github");
+  assert.equal(hits.length, 40);
+  // Rendering 40 tab rows must reuse the per-app evidence map instead of rebuilding snapshots per row.
+  assert(evidenceCalls <= 6, `Expected bounded evidence computations, got ${evidenceCalls}`);
 });

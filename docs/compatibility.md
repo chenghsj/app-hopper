@@ -7,15 +7,21 @@
 | macOS 27.2, Apple Silicon                   | Local Raycast workflows and native helper execution                                       | Clean installation from the Store             |
 | Intel Macs                                  | The build contains an x86_64 helper                                                       | Execution on Intel hardware                   |
 | Search 1.0.23                               | Switch between tabs and Spaces in two same-size windows                                   | Multiple profiles                             |
+| Search 1.0.28                               | Switch between pins in the same Space and across Spaces with the sidebar folded           | Other sidebar layouts and multiple profiles   |
 | Zen 1.24.3b                                 | Search and switch across Spaces with the sidebar visible and no add-on                    | Other sidebar layouts                         |
+| Zen 1.24.3b with companion 1.0.4            | Search and switch across Spaces with the sidebar shown in Compact Mode                    | Custom sidebar layouts                        |
 | Firefox and Zen with signed companion 1.0.1 | Background URL search and reconnection after restart                                      | Clean installation and signed-version upgrade |
 | Zen with workspace bridge                   | Cross-Space switching on 1.24.1b and grouping on 1.24.3b with development companion 1.0.4 | Private windows and a signed 1.0.4 build      |
 
 App Hopper is for macOS. The helper targets macOS 13, but the extension also depends on Raycast’s system requirements. Other macOS versions need runtime testing.
 
-### Store update candidate (2026-12-02)
+### Store update candidate (2026-12-12)
 
-At `b7c60bb`, all 358 tests passed. A clean export passed installation, distribution build, typecheck and lint on Node 24. The arm64 helper ran and passed ad hoc signature verification. The local x86_64 slice was unsigned. App Hopper still pins signed companion 1.0.3.
+On macOS 27.2.1 with Node 24, a clean export passed dependency installation, distribution build, typecheck and lint. All 433 source tests passed with four concurrent test files. The Swift helper contains arm64 and x86_64 slices.
+
+In Raycast, the distribution build listed apps and browser tabs. The action panel showed Hide, Quit and Force Quit. [Manage Browser Integrations](images/browser-integrations.jpg) opened both setup screens. Firefox reported companion 1.0.3 and offered 1.0.4. Zen reported 1.0.4 and detected the installed Workspace Bridge.
+
+The public [signed XPI](https://github.com/chenghsj/app-hopper/releases/tag/companion-v1.0.4) matched the release settings, SHA-256, add-on ID and manifest version. With the public feed and package, automated Setup checks selected 1.0.4 for fresh installs and upgrades from 1.0.3 in both browsers. The checks stopped before browser installation confirmation.
 
 ## Before claiming a supported environment
 
@@ -27,6 +33,16 @@ At `b7c60bb`, all 358 tests passed. A clean export passed installation, distribu
 
 <details>
 <summary>Browser versions, test scenarios and results from November and December 2026</summary>
+
+### Store update candidate (2026-12-02)
+
+At `b7c60bb`, all 358 tests passed. A clean export passed installation, distribution build, typecheck and lint on Node 24. The arm64 helper ran and passed ad hoc signature verification. The local x86_64 slice was unsigned. That candidate pinned signed companion 1.0.3.
+
+### Zen Compact Mode with companion 1.0.4 (2026-12-12)
+
+On Zen 1.24.3b without the workspace bridge, the companion returned three tabs from the current Space with no Space names. With the sidebar hidden, Accessibility returned no tab rows. Pressing **⌥⌘S** in Zen exposed four tabs across two Spaces while keeping Compact Mode enabled.
+
+In the local Raycast build, searching for the other Space selected its only tab. Switching back restored the original tab in the first Space. After refresh, both directions showed one window and four tabs, including when Zen displayed only a hostname or an uncommitted address.
 
 ### Zen sidebar search (2026-12-01)
 
@@ -43,6 +59,12 @@ In a separate two-window check, the main window’s saved session contained an `
 With the updated bridge and temporary companion 1.0.4 in an isolated Zen 1.24.3b profile, the live companion returned both Space names and IDs. Selecting a tab in each direction changed the active Zen Space and selected the expected tab.
 
 In the local Raycast extension, choosing that window showed **Space** with two tabs and **App Hopper Test** with one. A query matching tabs in both Spaces showed the Space name beside each result. Adding the second Space’s name narrowed the results to its tab. Clearing the query restored both sections and counts. All 337 regression tests, typecheck, lint and the Raycast build passed. The publicly pinned companion is still 1.0.3.
+
+### Search browser tabs (2026-12-12)
+
+In Raycast development mode, selecting two pinned rows with the same shortened title activated each requested URL. Selecting icon-only pins within and across Spaces also activated the expected URLs with the sidebar folded. Search’s View menu still offered **Show Sidebar** after both switches. The tab controls exposed **AXShowMenu** only, so the tab context menu can appear briefly. App Hopper no longer opens Search’s tab search field.
+
+On Search 1.0.28, a listed pin showed a different caption from its public title and an expanded tab group followed the pins. Selecting the single matching result in Raycast activated the expected public URL at the tenth position in the same Space. All 13 public tabs remained present and the sidebar stayed folded. Collapsed groups were covered by the Swift fixture.
 
 ### Search browser Spaces (2026-11-30)
 

@@ -161,8 +161,21 @@ test("hidden Zen tabs stay unknown through adapter, root counts and drill-down g
     assert.equal(findAll(tree, (node) => node.type === view.ui.List.Item).length, 0);
     const empty = findAll(tree, (node) => node.type === view.ui.List.EmptyView)[0];
     assert.equal(empty.props.title, "Tab List Unavailable");
-    assert.match(empty.props.description, /Set up Zen Integration/);
+    assert.match(empty.props.description, /⌥⌘S.*⌘R/);
     assert(findAll(tree, (node) => node.props.browserId === "zen").length > 0);
+  }
+});
+
+test("Zen explains how to find missing Spaces only when no Space names are available", () => {
+  const browser = { id: "zen", appName: "Zen", engine: "firefox" };
+  for (const workspace of [undefined, "Work"]) {
+    const window = { id: "10", title: "Mail", tabs: [{ id: "11", title: "Mail", url: "", workspace }] };
+    for (const name of ["BrowserWindowsView", "BrowserTabsView"]) {
+      const view = renderer({ browserWindows: [window] }, {}, "src/browser-windows.tsx", name, { browser, window });
+      view.render().props.onSearchTextChange("Personal");
+      const empty = findAll(view.render(), (node) => node.type === view.ui.List.EmptyView)[0];
+      assert.equal(/⌥⌘S.*⌘R/.test(empty.props.description), !workspace);
+    }
   }
 });
 
@@ -193,4 +206,31 @@ test("Zen lists and focuses AX workspace tabs by default without a companion or 
   await getFirefoxWindows(undefined, [native(20, "Firefox")]);
   assert.equal(calls[3][1], "Firefox");
   assert.equal(calls[3].includes("zen-spaces"), false);
+});
+
+test("Firefox runs companion and AX discovery concurrently for a single native window", async () => {
+  const events: string[] = [];
+  let releaseReaddir!: (files: string[]) => void;
+  const readdirGate = new Promise<string[]>((resolve) => {
+    releaseReaddir = resolve;
+  });
+  const load = createLoader({
+    "node:fs/promises": {
+      readdir: () => {
+        events.push("bridge:start");
+        return readdirGate;
+      },
+    },
+    "../helpers/browser-helper": {
+      runBrowserHelper: async () => {
+        events.push("ax:start");
+        releaseReaddir([]);
+        return JSON.stringify([{ id: "10", title: "Work", tabs: [{ id: "10:0", title: "Tab", url: "" }] }]);
+      },
+    },
+  });
+  const { getFirefoxWindows } = load("src/browsers/firefox.ts");
+  const windows = await getFirefoxWindows(undefined, [native(10, "Firefox")]);
+  assert.equal(windows.length, 1);
+  assert.deepEqual(events, ["bridge:start", "ax:start"]);
 });

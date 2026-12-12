@@ -107,6 +107,19 @@ labelsOnly.sessions[home] = .init(tabs: [.init(title: first.title, url: first.ur
 var labelsHandles = S.TabHandles()
 let labeled = labelsHandles.snapshot([a,b], saved: labelsOnly, launch: "this launch", includeBackground: false)
 precondition(labeled[0].tabs.map { $0.title } == ["Mail"])
+let square = S.Page(title: first.title, url: first.url, pin: "I")
+let listed = S.Page(title: second.title, url: second.url, pin: "P", listed: true)
+var pinnedRows = saved
+pinnedRows.sessions[home] = .init(tabs: [square])
+pinnedRows.sessions[work] = .init(tabs: [square, listed])
+let pinTabs = labelsHandles.snapshot([a], saved: pinnedRows, launch: "this launch")[0].tabs
+precondition(pinTabs.map { $0.savedPins.count } == [1, 2, 2])
+let encodedPins = try JSONEncoder().encode(pinTabs)
+precondition(!String(decoding: encodedPins, as: UTF8.self).contains("savedPins"))
+let split = S.Row(tabs: [square, listed], splits: [.init(tabs: [0, 1])])
+precondition(split.leadingPins.isEmpty)
+precondition(S.Row(tabs: [first, square]).leadingPins.isEmpty)
+precondition(S.Row(tabs: [listed, square]).leadingPins.isEmpty)
 labelsOnly.sessions[home] = .init(tabs: [.init(title: "Different page", url: first.url, name: "Old alias")])
 precondition(labelsHandles.snapshot([a,b], saved: labelsOnly, launch: "this launch", includeBackground: false)[0].tabs[0].title == first.title)
 
@@ -174,6 +187,12 @@ let loading = S.LiveWindow(id: a.id, title: a.title, workspace: a.workspace, pro
                            pages: [first, second], current: second, selectedIndex: 1)
 let finished = S.LiveWindow(id: a.id, title: renamed.title, workspace: a.workspace, profile: a.profile,
                             pages: [renamed, second], current: renamed, selectedIndex: 0)
+precondition(target.isStillListed(in: loading, from: loading))
+precondition(!target.isStillListed(in: reordered, from: loading))
+precondition(!target.isStillListed(in: finished, from: loading))
+let elsewhere = S.LiveWindow(id: a.id, title: a.title, workspace: "Other", profile: a.profile,
+                             pages: loading.pages, current: loading.current)
+precondition(!target.isStillListed(in: elsewhere, from: loading))
 precondition(target.isSelected(in: finished, from: loading, afterActivation: true),
              "Selecting a suspended tab can update its page title")
 var displaced = finished

@@ -89,6 +89,7 @@ function renderer(
     react: {
       useMemo: (fn) => fn(),
       useEffect,
+      useSyncExternalStore: (_subscribe, get) => get(),
       useLayoutEffect: (effect) => layoutEffects.push(effect),
       useCallback: (fn) => fn,
       useRef: (initial) => useState(() => ({ current: initial }))[0],

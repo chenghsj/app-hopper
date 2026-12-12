@@ -17,12 +17,13 @@ function deferred() {
 }
 
 for (const name of ["AppWindowsView", "AXWindowsView"]) {
-  function fixture() {
+  function fixture(bundlePath?: string) {
     const requests: { pending: ReturnType<typeof deferred>; signal?: AbortSignal }[] = [];
     const toasts: unknown[] = [];
     let refreshes = 0;
     const app = {
       id: "editor",
+      bundlePath,
       name: "Editor",
       pids: [20],
       windows: [{ id: 10, pid: 20, app: "Editor", title: "Initial" }],
@@ -64,6 +65,20 @@ for (const name of ["AppWindowsView", "AXWindowsView"]) {
       { id: 10, pid: 20, app: "Editor", index: 1, title, subrole: "AXStandardWindow" },
     ];
     return { view, app, requests, toasts, refresh, titles, result, refreshes: () => refreshes };
+  }
+
+  if (name === "AppWindowsView") {
+    test("app refresh ignores a reused PID and includes the new instance of the selected bundle", async () => {
+      const f = fixture("/Applications/Editor.app");
+      f.refresh();
+      f.requests[0].pending.resolve([
+        { ...f.result("Foreign")[0], bundlePath: "/Applications/Other.app" },
+        { ...f.result("Current")[0], pid: 21, id: 11, bundlePath: f.app.bundlePath },
+      ]);
+      await tick();
+      assert.deepEqual(f.titles(), ["Current"]);
+      f.view.unmount();
+    });
   }
 
   test(`${name} defers reads until Refresh and shows progress with the real Raycast promise hook`, async () => {

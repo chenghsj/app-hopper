@@ -51,7 +51,7 @@ function nativeWindows(appName: string, windows: BrowserWindow[]) {
   }));
 }
 
-const { reconcileFirefoxWindows } = createLoader({})("src/browsers/firefox-reconciliation.ts");
+const { reconcileFirefoxWindows, reconcileZenTabs } = createLoader({})("src/browsers/firefox-reconciliation.ts");
 const owner = { pid: 123, launchedAt: 1000 };
 const emptyZen: BrowserWindow = { id: `${session}:3`, title: "", tabs: [], browserProcess: owner };
 const emptyAX: BrowserWindow = { ...unavailableWindow("156"), browserProcess: owner };
@@ -330,6 +330,23 @@ test("schemeless addresses with absolute URLs in queries and fragments reconcile
       assert.equal(windows[0].space, 3);
       assert.deepEqual(await firefox.getFirefoxSummary(browser, native), { windows: 1, tabs: 1 });
     }
+  }
+});
+
+test("Zen keeps the active companion URL when the verified sidebar shows only its hostname", () => {
+  const active = { id: `${session}:11`, title: "Project", url: "https://mail.example/inbox" };
+  const window = {
+    id: `${session}:1`,
+    title: active.title,
+    activeTabUrl: active.url,
+    tabs: [active],
+    focusVerified: true,
+  };
+  const row = { id: "zen-space:ax-1", title: active.title, url: "mail.example", workspace: "test" };
+  assert.deepEqual(reconcileZenTabs(window, [row]).tabs, [{ ...active, workspace: "test" }]);
+  assert.equal(reconcileZenTabs({ ...window, focusVerified: false }, [row]).tabs.length, 2);
+  for (const url of ["other.example", "mail.example/archive", "https://mail.example/"]) {
+    assert.equal(reconcileZenTabs(window, [{ ...row, url }]).tabs.length, 2);
   }
 });
 
