@@ -92,8 +92,8 @@ test("live app rows offer Hide, Quit and Force Quit with standard icons and shor
     actions.slice(2, 5).map(({ props }) => [props.icon, props.shortcut, props.style]),
     [
       ["eye-disabled", { modifiers: ["cmd"], key: "h" }, undefined],
-      ["x-mark-circle", { modifiers: ["ctrl", "shift"], key: "q" }, undefined],
-      ["x-mark-circle", { modifiers: ["ctrl", "opt", "shift"], key: "q" }, undefined],
+      ["x-mark-circle", { modifiers: ["ctrl", "shift"], key: "q" }, "destructive"],
+      ["x-mark-circle", { modifiers: ["ctrl", "opt", "shift"], key: "q" }, "destructive"],
     ],
   );
   f.view.render().props.onSearchTextChange("chrome");

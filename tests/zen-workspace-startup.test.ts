@@ -110,6 +110,66 @@ test("AutoConfig loads without Browser Console globals and waits for browser sta
   assert.equal(wrapper.convert, originalConvert);
 });
 
+test("Zen releases closed and replaced wrappers while remaining windows stay patched", () => {
+  const originalTabs = function* () {
+    yield "original";
+  };
+  const originalConvert = () => ({ tabs: [] });
+  const makeWrapper = () => ({ getTabs: originalTabs, convert: originalConvert });
+  const extension = {
+    canAccessWindow: () => true,
+    windowManager: { getWrapper: (win: { wrapper: ReturnType<typeof makeWrapper> }) => win.wrapper },
+    tabManager: { get: () => null },
+  };
+  const makeWindow = () => ({
+    closed: false,
+    gBrowserInit: { delayedStartupFinished: true },
+    gZenWorkspaces: { getWorkspaces: () => [], allStoredTabs: [] },
+    WebExtensionPolicy: { getByID: () => ({ extension }) },
+    wrapper: makeWrapper(),
+  });
+  const closed = makeWindow();
+  const removed = makeWindow();
+  const live = makeWindow();
+  const windows = new Set([closed, removed, live]);
+  let tick!: () => void;
+  const context = vm.createContext({
+    ChromeUtils: { importESModule: () => ({ setInterval: (fn: () => void) => (tick = fn), clearInterval() {} }) },
+    Services: {
+      obs: { addObserver() {}, removeObserver() {} },
+      wm: { getEnumerator: () => windows.values() },
+    },
+  });
+  vm.runInContext(source, context);
+  const liveTabs = live.wrapper.getTabs;
+  for (const { wrapper } of windows) {
+    assert.notEqual(wrapper.getTabs, originalTabs);
+    assert.notEqual(wrapper.convert, originalConvert);
+  }
+  closed.closed = true;
+  windows.delete(removed);
+  tick();
+  for (const { wrapper } of [closed, removed]) {
+    assert.equal(wrapper.getTabs, originalTabs);
+    assert.equal(wrapper.convert, originalConvert);
+  }
+  assert.equal(live.wrapper.getTabs, liveTabs);
+
+  // A companion restart can replace the wrapper for a still-open window.
+  const previous = live.wrapper;
+  live.wrapper = makeWrapper();
+  tick();
+  assert.equal(previous.getTabs, originalTabs);
+  assert.equal(previous.convert, originalConvert);
+  assert.notEqual(live.wrapper.getTabs, originalTabs);
+  windows.add(removed);
+  tick();
+  assert.notEqual(removed.wrapper.getTabs, originalTabs, "the retired wrapper can be patched again");
+  context.appHopperZenBridge.stop();
+  assert.equal(live.wrapper.getTabs, originalTabs);
+  assert.equal(removed.wrapper.convert, originalConvert);
+});
+
 test("optional bridge import failures do not escape into AutoConfig", () => {
   const errors: unknown[] = [];
   const context = vm.createContext({

@@ -3,6 +3,8 @@
 Services.obs.addObserver(
   {
     observe(subject) {
+      // A fresh profile can open another window. Only one fixture should publish snapshots.
+      Services.obs.removeObserver(this, "browser-delayed-startup-finished");
       (async () => {
         const win = subject;
         const manager = win.gZenWorkspaces;
