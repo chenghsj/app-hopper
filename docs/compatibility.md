@@ -27,7 +27,7 @@ An isolated Search 1.0.28 profile loaded the downloaded folder and reported 1.0.
 
 With Search initially offscreen on another macOS desktop, App Hopper selected a public tab in another Search Space and brought the window onscreen. Switching back to a different tab in the original Space and then to the starting tab also succeeded. Each selection matched the expected URL and Space with Search in front.
 
-A regression test simulates two Search installations with separate app paths, processes and windows. It checks cached results, early companion rows, the final list, and the target of each switch action. A conflicting process and window ID yields no action. Testing two installed copies side by side on macOS remains open.
+A regression test simulates two Search installations with separate app paths, processes and windows. It checks cached results, early companion rows, the final list and the target of each switch action. A refresh includes new windows and drops closed ones. A reused window ID follows its new owner. Conflicting or missing ownership yields no action. Testing two installed copies side by side on macOS remains open.
 
 Automated checks ran the exported Setup code with a temporary home directory. A new installation downloaded the public ZIP. A simulated checksum failure left a 0.9.9 fixture in place. Retrying with the public ZIP installed 1.0.0 and prompted a reload until the reported version caught up. With the feed unavailable, Setup prepared the bundled 1.0.0 and repaired a 1.0.1 fixture without downgrading it. Both 0.9.9 and 1.0.1 were test fixtures. This was the first public Search release.
 

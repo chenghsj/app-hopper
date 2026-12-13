@@ -164,15 +164,28 @@ test("each Search installation keeps only its own early and live tab actions in 
     assert.deepEqual(titles(), [`Only-${native[index].id}`]);
     return { index, view, titles };
   });
-  session.offerSearchTabs([windows[0]], 0);
+  session.offerSearchTabs([windows[0]], 0, [native[0]]);
   for (const { index, titles } of views) assert.deepEqual(titles(), index === 0 ? ["Only-21"] : []);
-  session.rememberSearchTabs(windows, 0);
+  session.rememberSearchTabs(windows, 0, native);
   for (const { index, titles, view } of views) {
     assert.deepEqual(titles(), [`Only-${native[index].id}`]);
     await findAll(view.render(), (node) => node.props.title === "Switch to Tab")[0].props.onAction();
     assert.equal(calls.at(-1), native[index].bundlePath + ":" + native[index].id);
   }
-  session.rememberSearchTabs([{ ...windows[0], browserProcess: { pid: 102, launchedAt: 1 } }], 0);
+  session.rememberSearchTabs([{ ...windows[0], browserProcess: { pid: 102, launchedAt: 1 } }], 0, native);
+  for (const { titles } of views) assert.deepEqual(titles(), []);
+
+  const scan = load("src/browsers/search-snapshot.ts").readSearchSnapshot;
+  const added = { ...windows[0], id: "23", tabs: [{ ...windows[0].tabs[0], id: "tab-23", title: "New" }] };
+  const refreshed = [{ ...native[0], id: 23 }, native[1]];
+  await scan({ id: "search", appName: "Search", engine: "search" }, refreshed, async () => [...windows, added]);
+  for (const { index, titles } of views) assert.deepEqual(titles(), index === 0 ? ["New"] : ["Only-22"]);
+
+  // Reusing a closed ID in another process must not revive the old installation's ownership.
+  const reused = { ...native[1], id: native[0].id };
+  session.rememberSearchTabs([windows[0]], 0, [reused]);
+  for (const { index, titles } of views) assert.deepEqual(titles(), index === 0 ? [] : ["Only-21"]);
+  session.rememberSearchTabs(windows, 0, []);
   for (const { titles } of views) assert.deepEqual(titles(), []);
 });
 
