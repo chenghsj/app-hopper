@@ -118,6 +118,64 @@ test("two Firefox installations keep distinct seed windows, counts and focus act
   }
 });
 
+test("each Search installation keeps only its own early and live tab actions in the drill-down", async (t) => {
+  const load = createLoader({});
+  const session = load("src/browsers/search-session.ts");
+  const native = ["A", "B"].map((name, i) => ({
+    app: "Search",
+    bundlePath: `/${name}/Search.app`,
+    id: 21 + i,
+    pid: 101 + i,
+    title: "Search",
+  }));
+  const windows = native.map((win) => ({
+    id: String(win.id),
+    title: win.title,
+    tabs: [{ id: `tab-${win.id}`, title: `Only-${win.id}`, url: "https://example.org" }],
+  }));
+  const calls: string[] = [];
+  const root = renderer({
+    ...load("src/window-data.ts").emptyWindowData(),
+    windows: native,
+    browserTabs: { search: windows },
+  });
+  t.after(() => root.unmount());
+  const pushes = findAll(root.render(), (node) => node.props.title === "Show Browser Tabs and Windows");
+  assert.equal(pushes.length, 2);
+  const views = pushes.map(({ props }) => {
+    const target = props.target.props;
+    const view = renderer(
+      {},
+      {
+        "./browsers/search-session": session,
+        "./browsers/client": { focusBrowserTab: async (browser, win) => calls.push(browser.appPath + ":" + win.id) },
+        "@raycast/utils": {
+          useCachedPromise: () => ({ data: windows, isLoading: false, revalidate() {} }),
+        },
+      },
+      "src/browser-windows.tsx",
+      "BrowserWindowsView",
+      target,
+    );
+    t.after(() => view.unmount());
+    const index = native.findIndex((win) => win.bundlePath === target.browser.appPath);
+    const titles = () =>
+      findAll(view.render(), (node) => node.type === view.ui.List.Item).map((row) => row.props.title);
+    assert.deepEqual(titles(), [`Only-${native[index].id}`]);
+    return { index, view, titles };
+  });
+  session.offerSearchTabs([windows[0]], 0);
+  for (const { index, titles } of views) assert.deepEqual(titles(), index === 0 ? ["Only-21"] : []);
+  session.rememberSearchTabs(windows, 0);
+  for (const { index, titles, view } of views) {
+    assert.deepEqual(titles(), [`Only-${native[index].id}`]);
+    await findAll(view.render(), (node) => node.props.title === "Switch to Tab")[0].props.onAction();
+    assert.equal(calls.at(-1), native[index].bundlePath + ":" + native[index].id);
+  }
+  session.rememberSearchTabs([{ ...windows[0], browserProcess: { pid: 102, launchedAt: 1 } }], 0);
+  for (const { titles } of views) assert.deepEqual(titles(), []);
+});
+
 test("companion-only windows belong to the verified process and ambiguous rows are not duplicated", () => {
   const load = createLoader({});
   const { groupApplications } = load("src/app-groups.ts");

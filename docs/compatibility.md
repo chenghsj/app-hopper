@@ -21,11 +21,13 @@ App Hopper is for macOS. The helper targets macOS 13, but the extension also dep
 
 The [Search 1.0.0 ZIP](https://github.com/chenghsj/app-hopper/releases/tag/search-companion-v1.0.0) matched the published SHA-256 and the bundled files. The [release checklist](release-automation.md#first-search-release-and-store-rollout) records the source revision, feed commit and Store review status.
 
-On macOS 27.2.1 with Node 24, all 471 source tests passed. A clean Store export built outside the checkout passed typecheck and lint. The Swift helper included arm64 and x86_64. The JavaScript and helper loaded from Raycast’s development extension directory matched the distribution build byte for byte. This check preceded Store approval.
+On macOS 27.2.1 with Node 24, all 472 source tests passed. A clean Store export built outside the checkout passed typecheck and lint. The Swift helper included arm64 and x86_64. The JavaScript and helper loaded from Raycast’s development extension directory matched the distribution build byte for byte. This check preceded Store approval.
 
 An isolated Search 1.0.28 profile loaded the downloaded folder and reported 1.0.0 through the native host. The companion listed all three public tabs, excluded the private tab and switched between two test URLs. In the regular profile, **Check Connection** in Raycast reported 1.0.0 and offered no update. The management menu listed Firefox, Zen and Search.
 
 With Search initially offscreen on another macOS desktop, App Hopper selected a public tab in another Search Space and brought the window onscreen. Switching back to a different tab in the original Space and then to the starting tab also succeeded. Each selection matched the expected URL and Space with Search in front.
+
+A regression test simulates two Search installations with separate app paths, processes and windows. It checks cached results, early companion rows, the final list, and the target of each switch action. A conflicting process and window ID yields no action. Testing two installed copies side by side on macOS remains open.
 
 Automated checks ran the exported Setup code with a temporary home directory. A new installation downloaded the public ZIP. A simulated checksum failure left a 0.9.9 fixture in place. Retrying with the public ZIP installed 1.0.0 and prompted a reload until the reported version caught up. With the feed unavailable, Setup prepared the bundled 1.0.0 and repaired a 1.0.1 fixture without downgrading it. Both 0.9.9 and 1.0.1 were test fixtures. This was the first public Search release.
 

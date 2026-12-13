@@ -65,6 +65,10 @@ test("Store export preserves current source and its Swift package while excludin
   write("scripts/package-companion.ts", "Signing archive generation");
   write("tests/native-artifact.test.ts", "Source regression");
   write("assets/native/helper", "Universal binary", 0o755);
+  write("assets/search-companion-integration.json", "Published feed");
+  write("assets/companion-integration.json", "Signed XPI fallback");
+  write("assets/search-companion/manifest.json", "Offline companion");
+  write("assets/search-companion/background.js", "Offline worker");
   write("assets/removed.swift", "Deleted source");
   execFileSync("git", ["init", "-q", root]);
   execFileSync("git", ["add", "."], { cwd: root });
@@ -86,6 +90,16 @@ test("Store export preserves current source and its Swift package while excludin
   assert.equal(readFileSync(path.join(root, "dist/store/stale.txt"), "utf8"), "Old export");
   execFileSync("git", ["add", "--", ...newSources], { cwd: root });
   const destination = prepareStore(root);
+  for (const file of [
+    "companion-integration.json",
+    "search-companion/manifest.json",
+    "search-companion/background.js",
+  ]) {
+    assert.equal(
+      readFileSync(path.join(destination, "assets", file), "utf8"),
+      readFileSync(path.join(root, "assets", file), "utf8"),
+    );
+  }
   for (const file of newSources) assert.equal(readFileSync(path.join(destination, file), "utf8"), "// New source");
   assert.equal(readFileSync(path.join(destination, "src/app-hopper.tsx"), "utf8"), "Current source");
   assert.equal(
@@ -99,6 +113,7 @@ test("Store export preserves current source and its Swift package while excludin
   for (const file of [
     "AGENTS.md",
     "assets/native/helper",
+    "assets/search-companion-integration.json",
     "assets/compiled_raycast_swift",
     "docs/native-helpers.md",
     "src/AGENTS.md",

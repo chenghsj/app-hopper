@@ -70,6 +70,8 @@ When Search has a single inactive window on another macOS desktop, App Hopper te
 
 The Space menu layout requires a foreground window. Unmatched windows and installations without a companion continue to use native selection.
 
+When multiple installations of Search are running, the app list and the tab view use the selected installation’s window IDs and process IDs. Early companion results and later refreshes follow the same rule. If the list is missing a newly opened window, return to the app list and refresh the window owners before reopening Search.
+
 To remove Search only, select **Search** in App Hopper and choose **⌘K → Set up Search Integration → ⌘K → Remove Search Integration**. This disconnects the local bridge and removes its files for all copies of App Hopper. Firefox and Zen stay connected. Remove **App Hopper for Search** from **Search → Settings → Extensions** in each profile.
 
 ### Native discovery and fallback

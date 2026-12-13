@@ -28,6 +28,8 @@ const packageFiles = new Set([
 
 function storeFile(file: string): boolean {
   const parts = file.split("/");
+  // Search reads this feed from GitHub. Offline setup uses the unpacked extension instead.
+  if (file === "assets/search-companion-integration.json") return false;
   if (file.startsWith("assets/native/")) return false;
   if (parts.some((part) => part.toUpperCase() === "AGENTS.MD")) return false;
   if (parts.some((part) => [".build", ".raycast-swift-build", ".swiftpm", "compiled_raycast_swift"].includes(part)))

@@ -56,7 +56,7 @@ The [source CI](https://github.com/chenghsj/app-hopper/actions/runs/49068218632)
 
 ### 1. Prepare the source
 
-- [x] Review the changes together with the new files. Include the Search workflow, packaging script and tests in the source repository. Include the runtime sources, Swift helper, bundled companion and initial feed in the Store export.
+- [x] Review the changes together with the new files. Keep the Search workflow, packaging script, tests and online feed in the source repository. Export the runtime sources, Swift helper and unpacked Search companion to the Store. Firefox and Zen also need their bundled XPI settings for offline release lookup.
 - [x] Add the Search setup and update instructions to the pending changelog entry. Check the links in the [Search guide](browser-tab-switching.md#optional-search-companion).
 - [x] Run the [local checks](development.md) and `npm run verify:store` in the actual checkout. Run `npm run package:search-companion` and check the ZIP against `SHA256SUMS`. Keep the Search feed empty until the public ZIP passes verification.
 
