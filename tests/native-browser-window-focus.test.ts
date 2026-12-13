@@ -1,8 +1,59 @@
+import assert from "node:assert/strict";
 import test from "node:test";
 import { readAsset, readFixture, runSwiftHarness } from "./swift-harness.ts";
 
 // Compile the entire production module against a fake OS, including its real asynchronous verifier.
 const focusModule = readAsset("window-focus.swift").replace(/^import (AppKit|ApplicationServices)\n/gm, "");
+
+test("Search recovers when a tab activates but the first window raise leaves macOS on the original desktop", () => {
+  const result = runSwiftHarness(
+    [
+      readFixture("native-browser-window-focus.swift"),
+      focusModule,
+      `search = true
+      onActiveDesktop = false
+      requiredRaises = 2
+      try focusWindow(targetWindow, pid: 20, windowId: 10, setFocused: true)
+      print("window", focusedWindow?.id ?? 0, "visible", onActiveDesktop, "raises", events.filter { $0 == "raise" }.count)`,
+    ].join("\n"),
+  );
+  assert.equal(result.trim(), "window 10 visible true raises 2");
+});
+
+test("Search fails after one retry if the focused window never reaches the active desktop", () => {
+  const result = runSwiftHarness(
+    [
+      readFixture("native-browser-window-focus.swift"),
+      focusModule,
+      `search = true
+      onActiveDesktop = false
+      requiredRaises = 3
+      do {
+        try focusWindow(targetWindow, pid: 20, windowId: 10, setFocused: true)
+        print("unexpected success")
+      } catch {
+        print(error.localizedDescription, events.filter { $0 == "raise" }.count)
+      }`,
+    ].join("\n"),
+  );
+  assert.match(result.trim(), /did not become focused.* 2$/);
+});
+
+test("Search waits for a delayed desktop change without raising the same window twice", () => {
+  const result = runSwiftHarness(
+    [
+      readFixture("native-browser-window-focus.swift"),
+      focusModule,
+      `search = true
+      onActiveDesktop = false
+      requiredRaises = 2
+      _ = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: false) { _ in onActiveDesktop = true }
+      try focusWindow(targetWindow, pid: 20, windowId: 10, setFocused: true)
+      print(onActiveDesktop, events.filter { $0 == "raise" }.count)`,
+    ].join("\n"),
+  );
+  assert.equal(result.trim(), "true 1");
+});
 
 for (const mode of ["browser", "firefox", "application"]) {
   test(`${mode} restores and focuses the exact window after activation restores the previous key window`, () => {

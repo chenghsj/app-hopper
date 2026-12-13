@@ -3,16 +3,8 @@ import { useLayoutEffect, useMemo, useState } from "react";
 import { arrangeApplications, type AppListOrder } from "./app-groups";
 import { buildAppWindowEvidenceMap, type AppWindowData } from "./app-window-evidence";
 import { searchTerms } from "./helpers/search";
-import { useListSearch } from "./helpers/use-list-search";
-import { useStableResults, type ResultGroup } from "./helpers/use-stable-results";
-import {
-  compareSearchResults,
-  createApplicationSearchIndex,
-  resolveReplacementSearchResult,
-  resolveSearchResult,
-  searchApplications,
-  type SearchResult,
-} from "./search-results";
+import { applicationResults, initialSelection, type ResultGroup, type Selection } from "./application-selection";
+import { createApplicationSearchIndex, searchApplications } from "./search-results";
 import type { AppGroup } from "./windows";
 
 interface ApplicationSearchOptions {
@@ -22,32 +14,17 @@ interface ApplicationSearchOptions {
   onRefresh: () => void;
 }
 
-function groupSearchResults(results: SearchResult[]): ResultGroup<SearchResult>[] {
-  return [
-    { id: "search:applications", title: "Applications", items: results.filter((result) => result.kind === "app") },
-    { id: "search:content", title: "Tabs and Windows", items: results.filter((result) => result.kind !== "app") },
-  ];
-}
-
 /** Keep ranked search and arranged app browsing attached to the exact selected target. */
 export function useApplicationSearch({ apps, data, isPreparing = false, onRefresh }: ApplicationSearchOptions) {
   const { browserTabs, browserCounts, axWindowsByPid, isFromCache } = data;
-  // Only the initial persisted windows can acquire new helper IDs. A live
-  // desktop scan may retain those exact objects until tab enrichment arrives.
-  const [cachedWindows, setCachedWindows] = useState(() => (isFromCache ? Object.values(browserTabs).flat() : []));
-  useLayoutEffect(() => {
-    if (!cachedWindows.length) return;
-    const current = new Set(Object.values(browserTabs).flat());
-    const retained = cachedWindows.filter((window) => current.has(window));
-    if (retained.length !== cachedWindows.length) setCachedWindows(retained);
-  }, [browserTabs, cachedWindows]);
-  const search = useListSearch();
+  const [selection, setSelection] = useState<Selection>(() => initialSelection(data));
+  const [searchText, setSearchText] = useState("");
   const [listOrder, setListOrder] = useCachedState<AppListOrder>("app-list-order", "recent");
   const evidenceByAppId = useMemo(
     () => buildAppWindowEvidenceMap(apps, { browserTabs, browserCounts, axWindowsByPid, isFromCache }),
     [apps, browserTabs, browserCounts, axWindowsByPid, isFromCache],
   );
-  const appGroups = useMemo<ResultGroup<SearchResult>[]>(
+  const appGroups = useMemo<ResultGroup[]>(
     () =>
       arrangeApplications(apps, listOrder, { browserTabs, browserCounts, axWindowsByPid }, evidenceByAppId).map(
         (section) => ({
@@ -62,60 +39,41 @@ export function useApplicationSearch({ apps, data, isPreparing = false, onRefres
     () => createApplicationSearchIndex(apps, browserTabs, axWindowsByPid, evidenceByAppId),
     [apps, browserTabs, axWindowsByPid, evidenceByAppId],
   );
-  const groupsForQuery = useMemo(() => {
-    let previous: { query: string; groups: ResultGroup<SearchResult>[] } | undefined;
-    return (query: string) => {
-      if (previous?.query === query) return previous.groups;
-      const groups = searchTerms(query).length
-        ? groupSearchResults(searchApplications(apps, query, browserTabs, axWindowsByPid, searchIndex))
-        : appGroups;
-      previous = { query, groups };
-      return groups;
-    };
-  }, [apps, browserTabs, axWindowsByPid, searchIndex, appGroups]);
-  const groups = useMemo(() => groupsForQuery(search.searchText), [groupsForQuery, search.searchText]);
-  const hasQuery = searchTerms(search.searchText).length > 0;
-  const matchesById = useMemo(
-    () => new Map(groups.flatMap((group) => group.items.map((item) => [item.id, item]))),
-    [groups],
+  const hasQuery = searchTerms(searchText).length > 0;
+  const results = useMemo(
+    () =>
+      hasQuery
+        ? { matches: searchApplications(apps, searchText, browserTabs, axWindowsByPid, searchIndex) }
+        : { sections: appGroups },
+    [hasQuery, apps, searchText, browserTabs, axWindowsByPid, searchIndex, appGroups],
   );
-  const context = (query: string) => JSON.stringify([listOrder, query]);
-  const stableResults = useStableResults(
-    groups,
-    context(search.searchText),
-    (item) => {
-      if (hasQuery) {
-        const match = matchesById.get(item.id);
-        if (match) return match;
-        if (item.id !== search.selectedItemId) return undefined;
-      }
-      return resolveSearchResult(item, apps, browserTabs, axWindowsByPid, evidenceByAppId);
-    },
-    search.selectedItemId,
-    hasQuery ? compareSearchResults : undefined,
-    (item, candidates) =>
-      item.kind === "tab" && cachedWindows.includes(item.window) && !isFromCache
-        ? resolveReplacementSearchResult(item, candidates)
-        : undefined,
-    (id) => search.onSelectionChange(id ?? null),
+  const { groups, cached, held, target } = applicationResults(
+    selection,
+    { apps, data, evidence: evidenceByAppId },
+    results,
   );
+  useLayoutEffect(() => {
+    if (cached !== selection.cached || held !== selection.held || target?.id !== selection.target?.id) {
+      setSelection({ cached, held, target });
+    }
+  }, [cached, held, target, selection]);
 
   function onSearchTextChange(value: string) {
-    search.onSearchTextChange(value);
-    // Retain target identities for selection recovery; search ranking stays live.
-    if (isPreparing && !searchTerms(value).length) stableResults.release();
-    else stableResults.hold(groupsForQuery(value), context(value));
+    setSearchText(value);
+    const holdOrder = !isPreparing && !searchTerms(value).length;
+    setSelection({ cached, held: holdOrder ? appGroups : undefined });
   }
 
   function onSelectionChange(id: string | null) {
-    search.onSelectionChange(id);
-    // Raycast selects a row as soon as cached results appear, before the live order arrives.
-    if (id && id !== stableResults.selectedItemId && (hasQuery || !isPreparing)) stableResults.hold();
+    if ((id ?? undefined) === target?.id) return;
+    const next = id ? groups.flatMap((group) => group.items).find((item) => item.id === id) : undefined;
+    // An automatic selection while loading must not freeze a cached app order.
+    const keepOrder = !hasQuery && !isPreparing && next;
+    setSelection({ cached, target: next, held: keepOrder ? groups : held });
   }
 
   function releaseResults() {
-    stableResults.release();
-    search.onSelectionChange(null);
+    setSelection({ cached });
   }
 
   function onArrangementChange(value: string) {
@@ -129,13 +87,13 @@ export function useApplicationSearch({ apps, data, isPreparing = false, onRefres
   }
 
   return {
-    groups: stableResults.groups,
+    groups,
     evidenceByAppId,
     hasQuery,
-    hasResults: stableResults.groups.some((group) => group.items.length > 0),
+    hasResults: groups.some((group) => group.items.length > 0),
     listProps: {
-      searchText: search.searchText,
-      selectedItemId: stableResults.selectedItemId,
+      searchText,
+      selectedItemId: target?.id,
       onSearchTextChange,
       onSelectionChange,
     },

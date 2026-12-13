@@ -3,22 +3,6 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 
-@_silgen_name("CGSMainConnectionID")
-func CGSMainConnectionID() -> Int32
-
-@_silgen_name("CGSCopyManagedDisplaySpaces")
-func CGSCopyManagedDisplaySpaces(_ cid: Int32) -> CFArray?
-
-@_silgen_name("CGSCopyWindowsWithOptionsAndTags")
-func CGSCopyWindowsWithOptionsAndTags(
-  _ cid: Int32,
-  _ owner: Int32,
-  _ spaces: CFArray,
-  _ options: UInt32,
-  _ setTags: UnsafeMutablePointer<UInt64>,
-  _ clearTags: UnsafeMutablePointer<UInt64>
-) -> CFArray?
-
 enum MacOSWindowsHelper {
   struct WindowFrame: Encodable {
     let x: Double
@@ -197,13 +181,8 @@ enum MacOSWindowsHelper {
       guard let spaces = display["Spaces"] as? [[String: Any]] else { continue }
       for space in spaces {
         spaceIndex += 1
-        let spaceId = (space["id64"] as? Int) ?? (space["ManagedSpaceID"] as? Int) ?? 0
-        guard spaceId > 0 else { continue }
-        var setTags: UInt64 = 0
-        var clearTags: UInt64 = 0
-        let wids =
-          CGSCopyWindowsWithOptionsAndTags(cid, 0, [spaceId] as CFArray, 0x2, &setTags, &clearTags) as? [Int] ?? []
-        for rawWid in wids where rawWid > 0 {
+        guard let spaceId = spaceID(space) else { continue }
+        for rawWid in windowIDs(in: [spaceId], cid: cid) where rawWid > 0 {
           let wid = CGWindowID(rawWid)
           if widToSpace[wid] == nil {
             widToSpace[wid] = spaceIndex

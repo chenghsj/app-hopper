@@ -1,5 +1,6 @@
 import type { BrowserConfig, BrowserSummary } from "./browsers/types";
 import type { BrowserSnapshot } from "./browsers/snapshot";
+import type { SearchPreviewWindow } from "./browsers/search-preview";
 import {
   getAppWindowEvidence,
   type AppWindowData,
@@ -9,7 +10,7 @@ import {
 import { getSpaceLabel } from "./helpers/window-presentation";
 import type { AppGroup, AXWindow } from "./windows";
 
-export type AppRowData = AppWindowData & { isLoading?: boolean };
+export type AppRowData = AppWindowData & { isLoading?: boolean; searchPreview?: SearchPreviewWindow[] };
 export type AppRowTarget =
   | { kind: "application"; title: "Show Application" | "Activate Application" }
   | { kind: "browser"; snapshot: BrowserSnapshot }

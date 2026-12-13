@@ -18,6 +18,10 @@ test("native browser process identity rejects other apps, terminated owners and 
     let original = browserProcessIdentity(123)
     precondition(original == BrowserProcessIdentity(pid: 123, launchedAt: 1000))
     precondition(browserProcessIdentity(0) == nil)
+    precondition(browserProcessIdentity(123, search: true) == nil)
+    bundle = "com.officecommun.search"
+    precondition(browserProcessIdentity(123, search: true) == original)
+    precondition(browserProcessIdentity(123) == nil)
     bundle = "org.other.browser"
     precondition(browserProcessIdentity(123) == nil)
     bundle = "org.mozilla.firefox"

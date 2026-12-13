@@ -7,7 +7,6 @@ import { BrowserTabsView, switchBrowserTab } from "./browser-windows";
 import type { BrowserWindow } from "./browsers/types";
 import { getBrowserTabProps, tabActionTitle } from "./helpers/browser-tab-presentation";
 import { remainingSearch } from "./helpers/search";
-import type { StableResult } from "./helpers/use-stable-results";
 import { getWindowAccessories } from "./helpers/window-presentation";
 import { ManageBrowserIntegrationsAction } from "./manage-zen-integration";
 import type { SearchResult } from "./search-results";
@@ -15,7 +14,7 @@ import { RefreshWindowsAction, type WindowActions } from "./window-actions";
 
 type ContentResult = Exclude<SearchResult, { kind: "app" }>;
 interface ResultProps {
-  row: StableResult<SearchResult>;
+  result: SearchResult;
   data: AppRowData;
   evidence?: AppWindowEvidence;
   actions: WindowActions;
@@ -43,7 +42,7 @@ function ContentNavigationActions({
   evidence: precomputedEvidence,
   actions,
   searchText,
-}: Omit<ResultProps, "row" | "actionsEnabled"> & { result: ContentResult }) {
+}: Omit<ResultProps, "result" | "actionsEnabled"> & { result: ContentResult }) {
   const { app } = result;
   const props = { app, data, actions, searchText };
   const browser = result.kind === "ax-window" ? undefined : result.browser;
@@ -101,8 +100,7 @@ function contentPresentation(result: ContentResult) {
 }
 
 export function SearchResultItem(props: ResultProps) {
-  const { row, data, evidence, actions, searchText, actionsEnabled } = props;
-  const result = row.item;
+  const { result, data, evidence, actions, searchText, actionsEnabled } = props;
   if (result.kind === "app")
     return (
       <AppListItem

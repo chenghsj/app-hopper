@@ -60,6 +60,7 @@
     "verify:zen-workspaces": "python3 scripts/verify-zen-workspaces.py",
     "build:companion": "node --import tsx scripts/build-companion.ts",
     "package:companion": "node --import tsx scripts/package-companion.ts",
+    "package:search-companion": "node --import tsx scripts/search-companion-release.ts package",
     "configure:companion-release": "node --import tsx scripts/configure-companion-release.ts",
     "build:privileged": "tsc -p tsconfig.privileged.json",
     "package:companion-source": "node --import tsx scripts/package-companion-source.ts",

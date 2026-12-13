@@ -1,3 +1,5 @@
+import { summarizeBrowserWindows } from "../src/browsers/snapshot";
+import { desktopQueries } from "./desktop-queries.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { WindowSearchData } from "../src/window-data";
@@ -91,10 +93,7 @@ test("Zen uses Gecko AX with native app scope and a separate companion directory
   assert.equal(window.space, 2);
   assert.equal(window.tabs[0].url, "https://example.com");
   assert.equal(window.tabs[1].url, "");
-  assert.deepEqual(await client.getBrowserSummary(zen, [native(10)]), { windows: 1, tabs: 2 });
-  const before = calls.length;
-  assert.deepEqual(await client.getBrowserSummary(zen, [native(10), native(11)]), { windows: 2, tabs: undefined });
-  assert.equal(calls.length, before);
+  assert.deepEqual(summarizeBrowserWindows([window]), { windows: 1, tabs: 2 });
   await client.focusBrowserTab(zen, window, window.tabs[1]);
   assert.deepEqual(calls.at(-1), ["focus", "Zen", "10", "10:ax:22222222-2222-2222-2222-222222222222", "Second"]);
   await assert.rejects(
@@ -134,19 +133,15 @@ test("hidden Zen tabs stay unknown through adapter, root counts and drill-down g
   const firefox = load("src/browsers/firefox.ts");
   const [window] = await firefox.getFirefoxWindows(zen, [native(10)]);
   assert.equal(window.tabListUnavailable, true);
-  assert.deepEqual(await firefox.getFirefoxSummary(zen, [native(10)]), { windows: 1, tabs: undefined });
+  assert.deepEqual(summarizeBrowserWindows([window]), { windows: 1, tabs: undefined });
   let counts;
   await load("src/window-data.ts").loadWindowData(
     (data: WindowSearchData) => {
       counts = data.browserCounts.zen;
     },
     {
-      queryWindows: async () => [native(10)],
-      getRunningApplicationMetadata: async () => ({}),
-      queryAXWindows: async () => [],
-      getBrowserSummary: async () => {
-        throw new Error("unexpected summary path");
-      },
+      ...desktopQueries,
+      queryDesktopSnapshot: async () => ({ windows: [native(10)], applications: [] }),
       getBrowserWindows: async () => [window],
     },
   );

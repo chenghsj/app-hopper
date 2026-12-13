@@ -137,6 +137,7 @@ enum SearchSpaces {
     var space: Int? = nil
     var windowOnlyPID: Int32? = nil
     var noPublicTabs: Bool? = nil
+    var currentTabCount: Int? = nil
   }
 
   struct Saved {
@@ -297,7 +298,7 @@ enum SearchSpaces {
             all += tabs(row.attachedTabs, space: space, name: space.name, savedRow: row)
           }
         }
-        return Window(id: String(window.id), title: window.title, tabs: all)
+        return Window(id: String(window.id), title: window.title, tabs: all, currentTabCount: window.pages.count)
       }
       previous = current
       return windows

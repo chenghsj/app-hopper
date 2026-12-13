@@ -1,6 +1,7 @@
 import { getBrowserByAppName, tabSessions } from "./browsers/registry";
+import { searchPreviewWindows } from "./browsers/search-preview";
 import type { AppWindowData } from "./app-window-evidence";
-import { getBrowserSummary, getBrowserWindows } from "./browsers/client";
+import { getBrowserWindows } from "./browsers/client";
 import { createBrowserSnapshot, retainBrowserSnapshot, summarizeBrowserWindows } from "./browsers/snapshot";
 import { getApplicationOrder } from "./helpers/app-order";
 import {
@@ -9,10 +10,8 @@ import {
   Window,
   getRunningApplicationMetadata,
   getRunningApplications,
-  queryAXWindows,
   queryAXWindowsBatch,
   queryDesktopSnapshot,
-  queryWindows,
   sameWindow,
 } from "./windows";
 
@@ -37,29 +36,16 @@ export function emptyWindowData(): WindowSearchData {
   };
 }
 
-interface WindowDataQueries {
-  queryWindows: typeof queryWindows;
-  getRunningApplicationMetadata: typeof getRunningApplicationMetadata;
-  queryAXWindows: typeof queryAXWindows;
-  getBrowserSummary: typeof getBrowserSummary;
-  getBrowserWindows?: typeof getBrowserWindows;
-  getApplicationOrder?: typeof getApplicationOrder;
-  getRunningApplications?: typeof getRunningApplications;
-  queryDesktopSnapshot?: typeof queryDesktopSnapshot;
-  queryAXWindowsBatch?: typeof queryAXWindowsBatch;
-}
-
-const systemQueries: WindowDataQueries = {
-  queryWindows,
+const systemQueries = {
   getRunningApplicationMetadata,
-  queryAXWindows,
-  getBrowserSummary,
   getBrowserWindows,
   getApplicationOrder,
   getRunningApplications,
   queryDesktopSnapshot,
   queryAXWindowsBatch,
 };
+
+export type WindowDataQueries = typeof systemQueries;
 
 const CACHE_KEY = "window-search-snapshot-v3";
 
@@ -68,15 +54,16 @@ interface SnapshotCache {
   set(key: string, value: string): void;
 }
 
-function readSnapshot(cache?: SnapshotCache | null): WindowSearchData | undefined {
+function readSnapshot(cache?: SnapshotCache | null) {
   try {
     const raw = cache?.get(CACHE_KEY);
     if (!raw) return undefined;
     const parsed = JSON.parse(raw) as WindowSearchData;
     if (parsed && Array.isArray(parsed.windows)) {
       const browserTabs = { ...parsed.browserTabs };
+      const searchPreview = searchPreviewWindows(parsed.windows, browserTabs.search);
       for (const { browser } of tabSessions) delete browserTabs[browser.id];
-      return { ...emptyWindowData(), ...parsed, browserTabs };
+      return { data: { ...emptyWindowData(), ...parsed, browserTabs }, searchPreview };
     }
   } catch {
     // A cache failure must not prevent live discovery.
@@ -88,7 +75,8 @@ export function createWindowSearch({
   queries = systemQueries,
   cache,
 }: { queries?: WindowDataQueries; cache?: SnapshotCache | null } = {}) {
-  let committed = readSnapshot(cache);
+  const cached = readSnapshot(cache);
+  let committed = cached?.data;
   let data = committed ?? emptyWindowData();
   let isFromCache = committed !== undefined;
   const listeners = new Set<() => void>();
@@ -126,7 +114,7 @@ export function createWindowSearch({
     pending.delete(session);
     const { browser, expired } = session;
     const native = data.windows.filter((window) => window.app === browser.appName);
-    if (!native.length || !queries.getBrowserWindows || data.browserTabs[browser.id]) return;
+    if (!native.length || data.browserTabs[browser.id]) return;
     const controller = new AbortController();
     recoveries.set(session, controller);
     const signal = parent ? AbortSignal.any([parent, controller.signal]) : controller.signal;
@@ -189,7 +177,7 @@ export function createWindowSearch({
   }
 
   function startApplicationPreview(signal: AbortSignal) {
-    if (isFromCache || !queries.queryDesktopSnapshot || !queries.getRunningApplications) return;
+    if (isFromCache) return;
     const controller = new AbortController();
     const pending = AbortSignal.any([signal, controller.signal]);
     const previous = data;
@@ -277,6 +265,7 @@ export function createWindowSearch({
   }
 
   return {
+    searchPreview: cached?.searchPreview,
     getSnapshot: () => data,
     isFromCache: () => isFromCache,
     subscribe(listener: () => void) {
@@ -347,15 +336,7 @@ export async function loadWindowData(
   signal?: AbortSignal,
 ): Promise<void> {
   signal?.throwIfAborted();
-  let windows: Window[];
-  let preloadedApplications: RunningAppMetadata[] | undefined;
-  if (queries.queryDesktopSnapshot) {
-    const desktop = await queries.queryDesktopSnapshot(signal);
-    windows = desktop.windows;
-    preloadedApplications = desktop.applications;
-  } else {
-    windows = await queries.queryWindows(signal);
-  }
+  const { windows, applications } = await queries.queryDesktopSnapshot(signal);
   signal?.throwIfAborted();
 
   const initialMetadata: Record<number, RunningAppMetadata> = {};
@@ -389,7 +370,7 @@ export async function loadWindowData(
   }
 
   let snapshot: WindowSearchData = {
-    ...retainWindowData(previous, windows, preloadedApplications),
+    ...retainWindowData(previous, windows, applications),
     metadataByPid: initialMetadata,
   };
   publish(snapshot);
@@ -402,25 +383,8 @@ export async function loadWindowData(
 
   const missingMetadataPids = [...byPid.keys()].filter((pid) => initialMetadata[pid] === undefined);
 
-  async function loadAXWindows(pid: number) {
-    let axWindows: AXWindow[] | null;
-    try {
-      signal?.throwIfAborted();
-      axWindows = await queries.queryAXWindows(pid, signal);
-    } catch (error) {
-      signal?.throwIfAborted();
-      console.error(`Failed to query AX windows for PID ${pid}:`, error);
-      axWindows = null;
-    }
-    update({ axWindowsByPid: { ...snapshot.axWindowsByPid, [pid]: axWindows } });
-  }
-
   async function loadAXWindowsGroup(pids: number[]) {
     if (pids.length === 0) return;
-    if (!queries.queryAXWindowsBatch) {
-      await Promise.all(pids.map(loadAXWindows));
-      return;
-    }
     let resolved: Record<number, AXWindow[] | null>;
     try {
       signal?.throwIfAborted();
@@ -433,29 +397,7 @@ export async function loadWindowData(
     update({ axWindowsByPid: { ...snapshot.axWindowsByPid, ...resolved } });
   }
 
-  async function loadApplications() {
-    if (preloadedApplications !== undefined || !queries.getRunningApplications) return;
-    try {
-      signal?.throwIfAborted();
-      const applications = await queries.getRunningApplications(signal);
-      signal?.throwIfAborted();
-      const livePids = new Set([...byPid.keys(), ...applications.map((app) => app.pid)]);
-      update({
-        applications,
-        axWindowsByPid: Object.fromEntries(
-          Object.entries(snapshot.axWindowsByPid).filter(([pid]) => livePids.has(Number(pid))),
-        ),
-      });
-      const windowlessPids = applications.filter((app) => !byPid.has(app.pid)).map((app) => app.pid);
-      await loadAXWindowsGroup(windowlessPids);
-    } catch (error) {
-      signal?.throwIfAborted();
-      console.error("Failed to resolve running applications:", error);
-    }
-  }
-
   async function loadApplicationOrder() {
-    if (!queries.getApplicationOrder) return;
     try {
       signal?.throwIfAborted();
       update({ applicationOrder: await queries.getApplicationOrder(signal) });
@@ -481,11 +423,6 @@ export async function loadWindowData(
     const native = browserWindowsById.get(browser.id);
     try {
       signal?.throwIfAborted();
-      if (!queries.getBrowserWindows) {
-        const summary = await queries.getBrowserSummary(browser, native, signal);
-        update({ browserCounts: { ...snapshot.browserCounts, [browser.id]: summary } });
-        return;
-      }
       // Publish the cheap window count first, preserving any valid cached summary.
       if (native && native.length > 1 && native.every((window) => window["has-ax-reference"] !== false)) {
         const summary = snapshot.browserCounts[browser.id] ?? { windows: native.length };
@@ -507,12 +444,9 @@ export async function loadWindowData(
       processWindows.some((window) => window["has-ax-reference"] === false && !getBrowserByAppName(window.app)),
     )
     .map(([pid]) => pid);
-  const windowlessPids = preloadedApplications
-    ? preloadedApplications.filter((app) => !byPid.has(app.pid)).map((app) => app.pid)
-    : [];
+  const windowlessPids = applications.filter((app) => !byPid.has(app.pid)).map((app) => app.pid);
   const initialAXPids = [...new Set([...fallbackPids, ...windowlessPids])];
   await Promise.all([
-    loadApplications(),
     loadApplicationOrder(),
     loadMetadata(),
     ...[...browsers.values()].map(loadBrowserTabs),

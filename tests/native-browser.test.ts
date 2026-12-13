@@ -1,3 +1,4 @@
+import { summarizeBrowserWindows } from "../src/browsers/snapshot";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { BrowserConfig, BrowserWindow } from "../src/browsers/types";
@@ -44,7 +45,7 @@ for (const engine of ["chromium", "webkit", "firefox"] as const) {
       { id: 0, pid: 20, app: "Browser", title: "Invalid" },
     ] as Window[];
     const calls: { name: string; args: string[] }[] = [];
-    const { getBrowserWindows, focusBrowserTab, getBrowserSummary } = createLoader({
+    const { getBrowserWindows, focusBrowserTab } = createLoader({
       "../windows": { queryWindows: async () => native },
       "../helpers/browser-helper": {
         runBrowserHelper: async (name, args) => {
@@ -83,10 +84,7 @@ for (const engine of ["chromium", "webkit", "firefox"] as const) {
     const before = calls.length;
     await assert.rejects(focusBrowserTab(browser, target, { ...target.tabs[0], id: "bad-target" }), /Invalid/);
     assert.equal(calls.length, before, "malformed targets must never reach the helper");
-    assert.deepEqual(await getBrowserSummary(browser, [native[0]]), { windows: 1, tabs: 2 });
-    const countBefore = calls.length;
-    assert.deepEqual(await getBrowserSummary(browser, [native[0], { ...native[0], id: 14 }]), { windows: 2 });
-    assert.equal(calls.length, countBefore, "known multiple windows avoid an extra helper request");
+    assert.deepEqual(summarizeBrowserWindows([target]), { windows: 1, tabs: 2 });
   });
 
   test(`${engine} rejects malformed helper output and propagates expired tab errors`, async () => {

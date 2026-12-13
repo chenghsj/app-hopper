@@ -1,10 +1,10 @@
 import { Action, ActionPanel, Alert, Detail, Icon, confirmAlert, useNavigation } from "@raycast/api";
 import { useRef, useState } from "react";
 import { removeBrowserIntegration, type CleanupResult } from "./browser-integration-cleanup";
-import type { GeckoBrowserId } from "./browsers/gecko-config";
+import { SearchIntegrationAction } from "./search-integration";
 import { FirefoxIntegrationAction } from "./firefox-integration";
 
-const browserIds = ["firefox", "zen"] as const;
+const browserIds = ["firefox", "zen", "search"] as const;
 const manageTitle = "Manage Browser Integrations";
 const removeAllTitle = "Remove All Browser Integrations";
 
@@ -13,16 +13,16 @@ function confirmRemoval(failed: CleanupResult[] = []) {
   return confirmAlert({
     title: failed.length
       ? `Retry ${failed.map((result) => result.appName).join(" and ")} Cleanup?`
-      : "Remove Firefox and Zen Integrations?",
-    message: `This removes helpers and cached installers shared by all copies of App Hopper.${includesZen ? " It also removes the Zen Workspace Bridge." : ""} Connected companions will be asked to uninstall. Offline profiles need manual cleanup.`,
+      : "Remove Firefox, Zen, and Search Integrations?",
+    message: `This removes helpers and cached installers shared by all copies of App Hopper.${includesZen ? " It also removes the Zen Workspace Bridge." : ""} Connected Firefox and Zen companions will be asked to uninstall. Remove the Search extension and offline companions manually.`,
     primaryAction: {
-      title: failed.length ? "Retry Cleanup" : "Remove Both Integrations",
+      title: failed.length ? "Retry Cleanup" : "Remove All Integrations",
       style: Alert.ActionStyle.Destructive,
     },
   });
 }
 
-function removeIntegrations(targets: readonly GeckoBrowserId[], previous: CleanupResult[] = []) {
+function removeIntegrations(targets: readonly CleanupResult["id"][], previous: CleanupResult[] = []) {
   return Promise.all(
     targets.map((id) =>
       removeBrowserIntegration(
@@ -76,7 +76,7 @@ export default function ManageBrowserIntegrations() {
         ...results.map((result) => `## ${result.appName}\n\n${result.message}`),
         "If you installed App Hopper Companion in a profile that was closed or disconnected, open about:addons in that profile to remove it.",
       ].join("\n\n")
-    : "# Browser Integrations\n\nPress **⌘K** and choose **Set up Firefox Integration** or **Set up Zen Integration** to manage one browser.\n\nTo remove both integrations and the Zen Workspace Bridge, open the profiles you use, then choose **Remove All Browser Integrations** from **⌘K**.";
+    : "# Browser Integrations\n\nPress **⌘K** and choose the setup action for Firefox, Zen, or Search to manage one browser.\n\nTo remove all three integrations and the Zen Workspace Bridge, open the profiles you use, then choose **Remove All Browser Integrations** from **⌘K**.";
   return (
     <Detail
       navigationTitle={manageTitle}
@@ -91,6 +91,7 @@ export default function ManageBrowserIntegrations() {
               <>
                 <FirefoxIntegrationAction browserId="firefox" />
                 <FirefoxIntegrationAction browserId="zen" />
+                <SearchIntegrationAction />
               </>
             )}
             {targets.length > 0 && (

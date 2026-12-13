@@ -49,6 +49,7 @@ test("Search distinguishes square pins, shortened rows, tab groups and aliases a
     "search-spaces.swift",
     "native-window-input.swift",
     "browser-accessibility.swift",
+    "window-spaces.swift",
     "window-focus.swift",
   ].map(assetPath);
   assert.equal(runSwiftHarness(readFixture("search-picker.swift"), sources).trim(), "ok");

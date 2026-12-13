@@ -1,3 +1,4 @@
+import { desktopQueries } from "./desktop-queries.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { BrowserWindow } from "../src/browsers/types";
@@ -51,11 +52,9 @@ test("Opera enrichment searches background URLs and focuses the exact tab withou
       snapshot = data;
     },
     {
-      queryWindows: async () => windows,
-      getRunningApplicationMetadata: async () => ({}),
-      queryAXWindows: async () => [],
+      ...desktopQueries,
+      queryDesktopSnapshot: async () => ({ windows: windows, applications: [] }),
       getBrowserWindows: client.getBrowserWindows,
-      getBrowserSummary: client.getBrowserSummary,
     },
   );
   assert.equal(snapshot.browserTabs.opera?.length, 2);

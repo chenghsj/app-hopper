@@ -1,3 +1,5 @@
+import { deferred } from "./deferred.ts";
+import { desktopQueries } from "./desktop-queries.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createBrowserSnapshot, retainBrowserSnapshot, summarizeBrowserWindows } from "../src/browsers/snapshot";
@@ -19,16 +21,6 @@ const windows: BrowserWindow[] = [
   { id: "session:1", nativeWindowId: "10", title: "Work", tabs: [{ id: "session:11", title: "Docs", url: "" }] },
 ];
 const tick = () => new Promise((resolve) => setImmediate(resolve));
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
 
 test("browser snapshots retain enrichment by identity while keys track current native state", () => {
   const summary = { windows: 1, tabs: 1 };
@@ -111,9 +103,8 @@ test("root loading and browser navigation share a scan, replace the seed with em
       rootData = data;
     },
     {
-      queryWindows: async () => [native()],
-      getRunningApplicationMetadata: async () => ({}),
-      queryAXWindows: async () => [],
+      ...desktopQueries,
+      queryDesktopSnapshot: async () => ({ windows: [native()], applications: [] }),
       getBrowserWindows,
     },
     { ...emptyWindowData(), windows: [native()], browserTabs: { chrome: windows } },

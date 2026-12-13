@@ -103,13 +103,13 @@ test("a native-only window with no overlapping companion stays directly visible 
   assert.equal(searchBrowserWindows(windows, "Zen", "Private page")[0].window.id, "157");
 });
 
-test("a native-only window stays distinct when verified focus pairs its companion candidate with another window", () => {
+test("a native-only window stays distinct when verified focus pairs its companion candidate with another window", async () => {
   const browserProcess = { pid: 20, launchedAt: 1000 };
   const focused = {
     ...companion[0],
     browserProcess,
     isLastFocused: true,
-    focusVerified: true,
+    focusRevision: 1,
   };
   // The companion cannot access the second, private window, which has identical page content.
   const observations = native.map((window, index) => ({
@@ -118,7 +118,15 @@ test("a native-only window stays distinct when verified focus pairs its companio
     isLastFocused: index === 0,
     activeTabUrl: companion[0].tabs[0].url,
   }));
-  const windows = reconcileFirefoxWindows([focused], observations, 2) as BrowserWindow[];
+  const { observeFirefoxWindows } = load("src/browsers/firefox-observation.ts");
+  const windows: BrowserWindow[] = await observeFirefoxWindows({
+    browserId: "zen",
+    profiles: Promise.resolve([focused]),
+    nativeWindows,
+    scopeProfiles: async () => [focused],
+    readAX: async () => ({ windows: observations, spaceTabs: new Map() }),
+    readStatus: async () => ({ lastFocusedWindowId: 1, focusRevision: 1, browserProcess }),
+  });
   assert.equal(windows[0].nativeWindowId, "155");
   const privateWindow = windows.find((window) => window.id === "156");
   assert(privateWindow);

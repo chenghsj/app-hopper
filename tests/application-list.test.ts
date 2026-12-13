@@ -1,3 +1,5 @@
+import { deferred } from "./deferred.ts";
+import { desktopQueries } from "./desktop-queries.ts";
 import type { MockValue, MockModules } from "./load-ts.ts";
 import type { TestNode } from "./render-ui.ts";
 import assert from "node:assert/strict";
@@ -39,7 +41,9 @@ test("global cleanup is only available inside Manage Browser Integrations and st
   let allow = false;
   let popped = false;
   const IntegrationAction = () => {};
+  const SearchAction = () => {};
   const mocks = {
+    "./search-integration": { SearchIntegrationAction: SearchAction },
     "./firefox-integration": { FirefoxIntegrationAction: IntegrationAction },
     "@raycast/api": {
       Alert: { ActionStyle: { Destructive: "destructive" } },
@@ -80,6 +84,7 @@ test("global cleanup is only available inside Manage Browser Integrations and st
   const result = renderer({}, mocks, "src/manage-zen-integration.tsx", "default", page.props);
   const manager = result.render();
   assert.equal(manager.props.navigationTitle, "Manage Browser Integrations");
+  assert.equal(findAll(manager, (node) => node.type === SearchAction).length, 1);
   const options = findAll(manager, (node) => node.type === result.ui.Action || node.type === IntegrationAction);
   assert.deepEqual(
     options.map((node) => node.props.browserId ?? node.props.title),
@@ -93,8 +98,11 @@ test("global cleanup is only available inside Manage Browser Integrations and st
   assert.deepEqual(removed, []);
   allow = true;
   await cleanup.props.onAction();
-  assert.deepEqual(prompts, ["Remove Firefox and Zen Integrations?", "Remove Firefox and Zen Integrations?"]);
-  assert.deepEqual(removed, ["firefox", "zen"]);
+  assert.deepEqual(prompts, [
+    "Remove Firefox, Zen, and Search Integrations?",
+    "Remove Firefox, Zen, and Search Integrations?",
+  ]);
+  assert.deepEqual(removed, ["firefox", "zen", "search"]);
   const completed = result.render();
   assert.match(completed.props.markdown, /Removed firefox helper/);
   assert.match(completed.props.markdown, /Removed zen helper/);
@@ -473,13 +481,10 @@ test("browsers missing native windows keep AX navigation and focus the chosen wi
     ];
     const snapshots: MockValue[] = [];
     await loadWindowData((data: MockValue) => snapshots.push(data), {
-      queryWindows: async () => [],
-      getRunningApplications: async () => [application],
-      getRunningApplicationMetadata: async () => ({}),
-      queryAXWindows: async () => axWindows,
-      getBrowserSummary: async () => {
-        throw new Error("Unexpected browser query");
-      },
+      ...desktopQueries,
+      queryDesktopSnapshot: async () => ({ windows: [], applications: [application] }),
+      queryAXWindowsBatch: async () => ({ 20: axWindows }),
+      getBrowserWindows: async () => assert.fail("Unexpected browser query"),
     });
     const focused: MockValue[] = [];
     const view = renderer(snapshots.at(-1), {
@@ -530,37 +535,31 @@ test("resolved browser data keeps browser navigation ahead of AX fallback withou
   }
 });
 
-test("application enrichment publishes independently and checks AX only for apps missing native windows", async () => {
+test("the desktop includes apps immediately and batches AX only for apps missing native windows", async () => {
   const { loadWindowData } = createLoader({})("src/window-data.ts");
   const snapshots: MockValue[] = [],
-    queried: number[] = [];
-  let finishApps!: (apps: { pid: number; localizedName: string }[]) => void;
-  const pending = new Promise<{ pid: number; localizedName: string }[]>((resolve) => {
-    finishApps = resolve;
-  });
-  const loading = loadWindowData((data: MockValue) => snapshots.push(data), {
-    queryWindows: async () => [native(1, "Editor")],
-    getRunningApplicationMetadata: async () => ({}),
-    getRunningApplications: () => pending,
+    queried: number[][] = [];
+  const applications = [
+    { pid: 1, localizedName: "Editor" },
+    { pid: 2, localizedName: "Notes" },
+  ];
+  const ax = deferred<Record<number, never[]>>();
+  const loading = loadWindowData((snapshot: MockValue) => snapshots.push(snapshot), {
+    ...desktopQueries,
+    queryDesktopSnapshot: async () => ({ windows: [native(1, "Editor")], applications }),
     getApplicationOrder: async () => [2, 1],
-    getBrowserSummary: async () => {
-      throw new Error("Unexpected browser");
-    },
-    queryAXWindows: async (pid: number) => {
-      queried.push(pid);
-      return [];
+    queryAXWindowsBatch: (pids: number[]) => {
+      queried.push(pids);
+      return ax.promise;
     },
   });
   await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(snapshots[0].applications, applications);
   assert.equal(snapshots[0].windows.length, 1);
   assert.deepEqual(snapshots.at(-1).applicationOrder, [2, 1]);
-  finishApps([
-    { pid: 1, localizedName: "Editor" },
-    { pid: 2, localizedName: "Notes" },
-  ]);
+  assert.deepEqual(queried, [[2]]);
+  ax.resolve({ 2: [] });
   await loading;
-  assert.deepEqual(queried, [2]);
-  assert.equal(snapshots.at(-1).applications.length, 2);
   assert.deepEqual(snapshots.at(-1).axWindowsByPid[2], []);
 });
 

@@ -40,6 +40,7 @@ let smaller = S.LiveWindow(id: 8, title: "Second", workspace: "Home", profile: "
                            pages: [first], current: first, frame: mainFrame)
 var equalFrameHandles = S.TabHandles()
 let equalFrame = equalFrameHandles.snapshot([smaller, full], saved: maximized, launch: "maximized")
+precondition(equalFrame.map { $0.currentTabCount } == [1, 3], "Bridge matching must exclude parked tabs")
 precondition(equalFrame.map { $0.tabs.filter { $0.workspace == "Work" }.map(\.title) } == [["Stale"], ["Inbox"]],
              "Identical frames must retain the parked tabs of each matching public tab list")
 var hiddenFrame = full

@@ -8,6 +8,7 @@
 | Intel Macs                                  | The build contains an x86_64 helper                                                       | Execution on Intel hardware                   |
 | Search 1.0.23                               | Switch between tabs and Spaces in two same-size windows                                   | Multiple profiles                             |
 | Search 1.0.28                               | Switch between pins in the same Space and across Spaces with the sidebar folded           | Other sidebar layouts and multiple profiles   |
+| Search 1.0.28 with local companion 1.0.0    | Switching within and across Search Spaces, macOS desktop focus and private tab exclusion   | Multiple windows and restart after setup      |
 | Zen 1.24.3b                                 | Search and switch across Spaces with the sidebar visible and no add-on                    | Other sidebar layouts                         |
 | Zen 1.24.3b with companion 1.0.4            | Search and switch across Spaces with the sidebar shown in Compact Mode                    | Custom sidebar layouts                        |
 | Firefox and Zen with signed companion 1.0.1 | Background URL search and reconnection after restart                                      | Clean installation and signed-version upgrade |
@@ -59,6 +60,18 @@ In a separate two-window check, the main window’s saved session contained an `
 With the updated bridge and temporary companion 1.0.4 in an isolated Zen 1.24.3b profile, the live companion returned both Space names and IDs. Selecting a tab in each direction changed the active Zen Space and selected the expected tab.
 
 In the local Raycast extension, choosing that window showed **Space** with two tabs and **App Hopper Test** with one. A query matching tabs in both Spaces showed the Space name beside each result. Adding the second Space’s name narrowed the results to its tab. Clearing the query restored both sections and counts. All 337 regression tests, typecheck, lint and the Raycast build passed. The publicly pinned companion is still 1.0.3.
+
+### Search companion (2026-12-13)
+
+In an isolated Search 1.0.28 profile, the companion returned three public tabs and excluded a fourth private tab. Switching by ID selected the requested test URL. In the regular profile, Raycast switched between two public tabs and returned to the original URL. All 13 current Space tabs had companion IDs. The full list retained 14 tabs from a second Space.
+
+With one button per Search Space, selecting a tab on a different macOS desktop changed the background Search window from develop to Personal. The native window title briefly matched the previously selected Personal tab, then matched the requested tab before Search became visible. The foreground URL and Space matched the selection. Selecting another tab in Personal also updated the title before the desktop changed. Returning to develop restored the original URL. When repeating this check, choose a destination different from the last active tab in that Space and compare the title change against the first visible window.
+
+In two timed runs from macOS desktop 2, selecting a tab in another Search Space took 2.59 seconds when Search restored a different tab and 1.59 seconds when it restored the requested tab. Each measurement started at Return in Raycast and ended when desktop 1 became active. Both include the macOS desktop animation.
+
+In a subsequent Raycast check, selecting a video in develop from Personal gave Search and the requested window focus about 1.08 seconds after Return. The window was still on an inactive desktop. At 1.75 seconds the window was visible on the active desktop with the correct focus. The selected video ID and the unique public tab matching the window title agreed. The native tests simulate a missed window raise and a desktop that never changes. The live run reproduced the early focus notification and completed the desktop change.
+
+For three quick entries into Search with the desktop scan still pending, temporary timing measured 32, 42 and 33 ms from Raycast’s push action to the first React commit with actionable tabs. The two runs left open for the complete list reached 27 tabs in 672 and 641 ms. These measurements exclude launching the App Hopper command and display animation. Test a quick entry with the first request canceled and restarted on mount, as well as an entry after the desktop scan finishes.
 
 ### Search browser tabs (2026-12-12)
 

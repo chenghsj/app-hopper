@@ -15,6 +15,13 @@ let targetWindow = Element(10)
 var focusedWindow: Element? = Element(11)
 var events: [String] = []
 var raiseSucceeds = true
+var search = false
+var onActiveDesktop = true
+var requiredRaises = 1
+func isWindowOnActiveDesktop(_ id: CGWindowID) -> Bool {
+  precondition(id == targetWindow.id)
+  return onActiveDesktop
+}
 
 func boolAttr(_ element: Element, _ attribute: String) -> Bool { element.minimized }
 func copyAttr(_ element: Element, _ attribute: String) -> Any? { focusedWindow }
@@ -24,6 +31,7 @@ func AXUIElementSetMessagingTimeout(_ element: Element, _ timeout: Double) {}
 func AXUIElementPerformAction(_ element: Element, _ action: CFString) -> AXError {
   events.append("raise")
   if raiseSucceeds { focusedWindow = element }
+  if events.filter({ $0 == "raise" }).count >= requiredRaises { onActiveDesktop = true }
   return .success
 }
 func AXUIElementSetAttributeValue(_ element: Element, _ attribute: CFString, _ value: CFTypeRef) -> AXError {
@@ -37,6 +45,8 @@ func AXUIElementSetAttributeValue(_ element: Element, _ attribute: CFString, _ v
 }
 struct NSRunningApplication {
   let processIdentifier: Int32
+  let isTerminated = false
+  var bundleIdentifier: String? { search ? "com.officecommun.search" : "test.browser" }
   init?(processIdentifier: Int32) { self.processIdentifier = processIdentifier }
   func unhide() { events.append("unhide") }
   func activate() {

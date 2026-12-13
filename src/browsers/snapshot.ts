@@ -1,5 +1,5 @@
 import type { Window } from "../windows";
-import type { BrowserConfig, BrowserSummary, BrowserWindow } from "./types";
+import type { BrowserConfig, BrowserSummary, BrowserTab, BrowserWindow } from "./types";
 
 interface BrowserSnapshotData {
   /** Omitted data requests live discovery; [] is a known empty native observation. */
@@ -54,6 +54,20 @@ export function summarizeBrowserWindows(windows: BrowserWindow[]): BrowserSummar
   }
   const single = windows.length === 1 ? windows[0] : undefined;
   return { windows: windows.length, tabs: single && !single.tabListUnavailable ? single.tabs.length : undefined };
+}
+
+export function samePage(previous: BrowserTab, tab: BrowserTab) {
+  return (
+    tab.title === previous.title &&
+    tab.url === previous.url &&
+    (previous.workspaceId ? tab.workspaceId === previous.workspaceId : tab.workspace === previous.workspace)
+  );
+}
+
+export function uniqueMatchingTab(window: BrowserWindow, previous: BrowserTab) {
+  if (!previous.url) return undefined;
+  const matches = [...window.tabs, ...(window.urlSearchTabs ?? [])].filter((tab) => samePage(previous, tab));
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 /** Retain enrichment only for the same native window/process identities. */

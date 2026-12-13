@@ -220,7 +220,44 @@ enum SearchBrowserHelper {
     }
   }
 
-  private static func switchSpace(_ next: String, from current: String, window: AXUIElement, app: AXUIElement) throws {
+  static func canSkipSpaceAnimation(windowID: UInt32, windowIDs: [UInt32], onScreen: Bool?, active: Bool,
+                                    hidden: Bool, minimized: Bool, fullscreen: Bool) -> Bool {
+    // The caller verified a single scripted window and its CoreGraphics owner.
+    // AX can omit that window on a different desktop. Any other AX window vetoes hiding.
+    windowIDs.allSatisfy { $0 == windowID } && onScreen == false && !active && !hidden && !minimized && !fullscreen
+  }
+
+  private static func offscreenWindow(_ id: UInt32, window: AXUIElement, axApp: AXUIElement,
+                                      app: NSRunningApplication) -> Bool {
+    guard let number = Int32(exactly: id),
+          let description = windowDescriptions([number], pid: app.processIdentifier)[number],
+          let windows = copyAttr(axApp, kAXWindowsAttribute) as? [AXUIElement] else { return false }
+    // CoreGraphics omits the on-screen key for windows on other desktops.
+    return canSkipSpaceAnimation(windowID: id, windowIDs: windows.map { windowId(of: $0) },
+      onScreen: description[kCGWindowIsOnscreen as String] as? Bool ?? false,
+      active: app.isActive, hidden: app.isHidden, minimized: boolAttr(window, kAXMinimizedAttribute),
+      fullscreen: boolAttr(window, "AXFullScreen"))
+  }
+
+  // While Search animates a Space change, asking for every tab repeatedly
+  // competes with the switch. Poll only the Space, then verify the full row.
+  private static func waitForSpace(_ name: String, windowID: UInt32) {
+    guard let script = NSAppleScript(source: """
+      tell application id "com.officecommun.search"
+        with timeout of 1 second
+          return get space of window id \(windowID)
+        end timeout
+      end tell
+      """) else { return }
+    _ = wait(seconds: 1) { () -> Bool? in
+      var error: NSDictionary?
+      let space = script.executeAndReturnError(&error).stringValue
+      return error != nil || space == name ? true : nil
+    }
+  }
+
+  private static func switchSpace(_ next: String, from current: String, window: AXUIElement, app: AXUIElement,
+                                  needsStrip: Bool, beforeMenu: () throws -> Void) throws {
     // In the one-button-per-Space layout, the current button is marked selected.
     func selectedButtons(_ name: String) -> [AXUIElement] {
       controls(window) { node, role in
@@ -232,6 +269,7 @@ enum SearchBrowserHelper {
       let direct = children(container as! AXUIElement).filter { named($0, next) && stringAttr($0, kAXRoleAttribute) == "AXButton" }
       if direct.count == 1 {
         try press(direct[0])
+        if !needsStrip { return }
         // The scripting dictionary can report the new Space while the old
         // Space's pin grid is still in the accessibility tree.
         guard wait({ selectedButtons(next).count == 1 ? true : nil }) == true else {
@@ -240,6 +278,7 @@ enum SearchBrowserHelper {
         return
       }
     }
+    try beforeMenu()
     let buttons = controls(window) { node, role in
       guard role == "AXButton" else { return false }
       let help = stringAttr(node, kAXHelpAttribute)
@@ -392,19 +431,50 @@ enum SearchBrowserHelper {
     guard let window = discoverAXWindows(pid: pid, expectedWindowIds: [wid])[wid] else {
       throw failure("The Search window is unavailable. Refresh the list.")
     }
-    try ensureFocus(window, pid: pid, id: wid)
+    let prepareBridge = !manual && args.count > 4 && args[4] == "prepare-bridge"
+    // Direct Space buttons work in the background. Keep the window there
+    // until the companion has selected the destination's newly exposed tab.
+    if !prepareBridge { try ensureFocus(window, pid: pid, id: wid) }
     let axApp = AXUIElementCreateApplication(pid)
     // Search keeps the folded strip in its accessibility tree. Use those
     // controls in place so switching does not resize the page or change View.
     if let next = target.workspace, live.workspace != next {
       guard let current = live.workspace else { throw failure("Search did not report the window’s current Space.") }
-      try switchSpace(next, from: current, window: window, app: axApp)
+      // Search animates even on a different desktop, but switches immediately
+      // when hidden. Only suspend that animation for a single offscreen window.
+      // hide() can take effect asynchronously even when it returns false.
+      var restoreVisibility = prepareBridge && windows.count == 1 &&
+        offscreenWindow(wid, window: window, axApp: axApp, app: app)
+      if restoreVisibility { app.hide() }
+      defer { if restoreVisibility { app.unhide() } }
+      try switchSpace(next, from: current, window: window, app: axApp, needsStrip: !prepareBridge) {
+        if restoreVisibility {
+          app.unhide()
+          restoreVisibility = false
+        }
+        try ensureFocus(window, pid: pid, id: wid)
+      }
+      if prepareBridge { waitForSpace(next, windowID: wid) }
       guard let switched: SearchSpaces.LiveWindow = try wait(seconds: 3, {
         try readWindows(app, windowID: wid).first {
           $0.id == wid && $0.workspace == next && $0.profile == live.profile && (manual || target.index(in: $0.pages) != nil)
         }
       }) else { throw failure("Search did not expose the requested tab after switching Spaces. Refresh the list.") }
       live = switched
+    }
+
+    if prepareBridge {
+      guard let index = target.index(in: live.pages), live.workspace == target.workspace else { throw changed }
+      // Search may have restored exactly the requested tab. Skip another
+      // list and activation round trip through the background extension.
+      if target.isSelected(in: live, from: live) {
+        try ensureFocus(window, pid: pid, id: wid)
+        print("ok")
+        return
+      }
+      let row = BridgeRow(index: index, urls: live.pages.map(\.publicURL))
+      print(String(decoding: try JSONEncoder().encode(row), as: UTF8.self))
+      return
     }
 
     if manual {
@@ -443,6 +513,11 @@ enum SearchBrowserHelper {
     }
     try ensureFocus(window, pid: pid, id: wid)
     print("ok")
+  }
+
+  private struct BridgeRow: Encodable {
+    let index: Int
+    let urls: [String]
   }
 }
 

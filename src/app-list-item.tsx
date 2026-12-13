@@ -4,6 +4,7 @@ import { AppWindowsView, AXWindowsView } from "./app-windows";
 import { getAppRow, type AppRowData, type AppRowTarget } from "./app-row";
 import type { AppWindowEvidence } from "./app-window-evidence";
 import { BrowserWindowsView } from "./browser-windows";
+import { SearchIntegrationAction } from "./search-integration";
 import { FirefoxIntegrationAction } from "./firefox-integration";
 import { remainingSearch } from "./helpers/search";
 import { ManageBrowserIntegrationsAction } from "./manage-zen-integration";
@@ -25,7 +26,13 @@ export function AppTargetAction({ app, target, data, actions, searchText }: Prim
   switch (target.kind) {
     case "application":
       return <Action icon={Icon.AppWindow} title={target.title} onAction={() => actions.activateApp(app)} />;
-    case "browser":
+    case "browser": {
+      const preview =
+        target.snapshot.browser.engine === "search" && !target.snapshot.windows
+          ? data.searchPreview?.filter((cached) =>
+              app.windows.some((win) => win.pid === cached.pid && String(win.id) === cached.id),
+            )
+          : undefined;
       return (
         <Action.Push
           icon={Icon.Globe}
@@ -34,11 +41,16 @@ export function AppTargetAction({ app, target, data, actions, searchText }: Prim
             <BrowserWindowsView
               browser={target.snapshot.browser}
               initialSnapshot={target.snapshot}
+              initialPreview={preview}
+              searchOwner={
+                target.snapshot.browser.engine === "search" && app.windows.length === 1 ? app.windows[0] : undefined
+              }
               initialSearchText={carriedSearch}
             />
           }
         />
       );
+    }
     case "ax-window":
       return (
         <Action icon={Icon.AppWindow} title="Focus Window" onAction={() => actions.focusAXWindow(target.window)} />
@@ -116,6 +128,7 @@ export function AppListItem({
                 appPath={row.browser.appPath}
               />
             )}
+            {row.browser?.engine === "search" && <SearchIntegrationAction />}
             <ManageBrowserIntegrationsAction />
           </ActionPanel>
         ) : undefined

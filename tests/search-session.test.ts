@@ -1,3 +1,4 @@
+import { desktopQueries } from "./desktop-queries.ts";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
@@ -19,6 +20,9 @@ function fixture(t: test.TestContext, queryDesktopSnapshot = async () => ({ wind
   const commands: string[] = [];
   const children: MockValue[] = [];
   const load = createLoader({
+    // These fixtures exercise only the Swift session. Never query a real
+    // companion on the developer's Mac while waiting for a fake helper reply.
+    "node:fs/promises": { readdir: async () => [] },
     "../windows": { queryWindows: async () => [native] },
     "./swift-package": { getNativeExecutable: async () => "/fixture/helper", nativeHelperArguments: () => [] },
     "node:child_process": {
@@ -37,6 +41,7 @@ function fixture(t: test.TestContext, queryDesktopSnapshot = async () => ({ wind
   const client = load("src/browsers/client.ts");
   const store = load("src/window-data.ts").createWindowSearch({
     queries: {
+      ...desktopQueries,
       ...client,
       queryDesktopSnapshot,
     },
@@ -370,6 +375,7 @@ test("a late desktop update keeps newer child tabs after the initial Search quer
   let finish!: (order: number[]) => void;
   const store = load("src/window-data.ts").createWindowSearch({
     queries: {
+      ...desktopQueries,
       queryDesktopSnapshot: async () => ({ windows: [native], applications: [] }),
       getApplicationOrder: () =>
         new Promise<number[]>((resolve) => {

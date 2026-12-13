@@ -1,6 +1,6 @@
 # Companion releases
 
-Firefox and Zen share one Mozilla-signed add-on. For a Raycast extension update, follow the [Store submission steps](development.md#raycast-distribution).
+Firefox and Zen share one Mozilla-signed add-on. Search uses an independent [ZIP release](#release-the-search-companion). For a Raycast extension update, follow the [Store submission steps](development.md#raycast-distribution).
 
 ## CI
 
@@ -25,6 +25,46 @@ In GitHub **Settings → Secrets and variables → Actions**, set `WEB_EXT_API_K
 Signing submits the add-on and matching reviewer source to Mozilla. **A sign-only run uses that version number.** Save the returned XPI to publish the same version later.
 
 A full release publishes the signed XPI, reviewer source ZIP and `SHA256SUMS` under `companion-v<VERSION>`. The workflow verifies the public download, then commits its URL, version and checksum to `assets/companion-integration.json` on `main`. Firefox and Zen Setup read that file when opened or refreshed. They accept newer releases in the bundled major version and use the bundled release if the feed is unavailable or incompatible. Keep companion changes backward compatible within a major version.
+
+## Release the Search companion
+
+1. For an update, bump `version` in `assets/search-companion/manifest.json`. Keep the native messaging protocol and permissions compatible within the major version.
+2. Run `npm run package:search-companion` to check the ZIP, SHA-256 and candidate feed entry in `dist/search-companion/`. This leaves the published configuration unchanged.
+3. Once the changes reach `main` and CI passes, run **Actions → Release Search companion** on `main`. The default dry run builds and tests the archive only. Disable the dry run to publish `search-companion-v<VERSION>` with the ZIP and `SHA256SUMS`.
+4. The workflow downloads the public ZIP without credentials and compares the verified files to source before updating `assets/search-companion-integration.json` on `main`. An initial null entry keeps offline setup available until the first release. The Firefox and Zen feed is separate.
+5. Verify a fresh **Prepare Search Companion** and an **Update Search Companion** from an older version. Reload in Search and check that the connected version matches. With the feed offline, verify that a new setup can use the bundled copy and that repairing an existing installation preserves a newer download.
+
+If publication succeeds but the feed update fails, restore the matching workflow artifact under `dist/search-companion/` on the same source revision. Run `node --import tsx scripts/search-companion-release.ts verify-download` to recheck the public ZIP and regenerate the feed entry before committing it. Never replace the bytes at an existing release URL.
+
+## First Search release and Store rollout
+
+Use this checklist for the first Store build that can download the Search companion. The Search ZIP contains only the browser extension. The Raycast command, setup screen and Swift helper reach users through the Store.
+
+### 1. Prepare the source
+
+- [ ] Review the changes together with the new files. Include the Search workflow, packaging script and tests in the source repository. Include the runtime sources, Swift helper, bundled companion and initial feed in the Store export.
+- [ ] Add the Search setup and update instructions to the pending changelog entry. Check the links in the [Search guide](browser-tab-switching.md#optional-search-companion).
+- [ ] Run the [local checks](development.md) and `npm run verify:store` in the actual checkout. Run `npm run package:search-companion` and check the ZIP against `SHA256SUMS`. Keep the Search feed empty until the public ZIP passes verification.
+
+### 2. Publish the Search ZIP
+
+- [ ] Get the reviewed source onto `main`, wait for CI and run the [Search workflow](#release-the-search-companion) in dry-run mode. Confirm the version, two packaged files and checksum before publishing from the same revision.
+- [ ] Publish `search-companion-v1.0.0`. Verify the anonymous download and confirm the public feed on `main` now points to the verified ZIP. Record the tag, SHA-256 and feed commit. If the feed update fails, follow the recovery instructions above before proceeding.
+
+### 3. Verify the distribution build
+
+- [ ] Export from the revision containing the verified feed and [build the Store copy outside the checkout](development.md#raycast-distribution). Confirm the tested Raycast command uses that copy.
+- [ ] In an isolated Search profile, verify a fresh online install uses the public ZIP. Confirm **Check Connection** reports 1.0.0 after loading the folder. Check public tab switching, private tab exclusion and switching across Search Spaces and macOS desktops.
+- [ ] Verify an existing 1.0.0 installation does not offer another update. For this first release, use a controlled older-version fixture to exercise the upgrade and reload prompt. Record this separately from an upgrade between two published versions.
+- [ ] Verify offline preparation and repair without a downgrade. Check that a failed download leaves the existing installation usable.
+- [ ] Complete the [Firefox and Zen checks](#before-submitting-a-store-update) with the existing signed XPI. A Search-only release does not require another Mozilla submission.
+
+### 4. Submit and confirm
+
+- [ ] Check the current Raycast Store PR template. Include the verified downloads, actual browser scenarios, simulated cases and remaining limitations. Submit the Store PR separately from the source change.
+- [ ] After approval, verify a clean Store installation and an existing installation. Confirm the version offered by Setup and the version reported after reloading Search.
+
+For later compatible Search-only updates, follow [Release the Search companion](#release-the-search-companion). Changes to the Raycast command or native helper still require a Store update.
 
 ## Before submitting a Store update
 

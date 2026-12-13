@@ -1,3 +1,4 @@
+import { summarizeBrowserWindows } from "../src/browsers/snapshot";
 import type { BrowserWindow } from "../src/browsers/types";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -86,7 +87,7 @@ test("Firefox keeps unconnected profiles and reconciles uniquely covered windows
     [session + ":1", "20"],
   );
   assert.equal(result[0].tabs[0].url, "https://a.example");
-  assert.deepEqual(await firefox.getFirefoxSummary(undefined, native), { windows: 2, tabs: undefined });
+  assert.deepEqual(summarizeBrowserWindows(result), { windows: 2, tabs: undefined });
   axWindows = axWindows.map((window) => ({ ...window, tabs: [tab(window.id + ":0", "A")] }));
   assert.equal((await firefox.getFirefoxWindows(undefined, native)).length, 3, "ambiguous AX coverage stays visible");
 });

@@ -1,3 +1,6 @@
+import { deferred } from "./deferred.ts";
+import { summarizeBrowserWindows } from "../src/browsers/snapshot";
+import { desktopQueries } from "./desktop-queries.ts";
 import type { MockValue, MockModules } from "./load-ts.ts";
 import { renderer, findAll, type TestNode } from "./render-ui.ts";
 import assert from "node:assert/strict";
@@ -208,28 +211,29 @@ test("failure to raise an existing AX window does not fall through to reopening"
   assert.deepEqual(ops.calls, []);
 });
 
-test("the initial list and other metadata are published while browser summary is still pending", async () => {
+test("native counts and metadata appear before the single complete browser scan finishes", async () => {
   const { loadWindowData } = modules()("src/window-data.ts");
   const snapshots: MockValue[] = [];
-  let finishSummary!: (summary: { windows: number; tabs: number }) => void;
-  const pending = new Promise<{ windows: number; tabs: number }>((resolve) => {
-    finishSummary = resolve;
-  });
+  const pending = deferred<MockValue[]>();
+  let reads = 0;
+  const windows = [10, 11].map((id) => ({ ...native, id, app: "Google Chrome" }));
   const loading = loadWindowData((data: MockValue) => snapshots.push(data), {
-    queryWindows: async () => [{ ...native, app: "Google Chrome" }],
+    ...desktopQueries,
+    queryDesktopSnapshot: async () => ({ windows, applications: [] }),
     getRunningApplicationMetadata: async () => ({ 20: { pid: 20, bundlePath: "/Chrome.app" } }),
-    queryAXWindows: async () => {
-      throw new Error("Browsers should not use AX fallback");
+    getBrowserWindows: () => {
+      reads++;
+      return pending.promise;
     },
-    getBrowserSummary: () => pending,
   });
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(snapshots[0].windows.length, 1);
-  assert.deepEqual(snapshots[0].browserCounts, {});
+  assert.deepEqual(snapshots[0].windows, windows);
+  assert.deepEqual(snapshots.at(-1).browserCounts.chrome, { windows: 2 });
   assert.equal(snapshots.at(-1).metadataByPid[20].bundlePath, "/Chrome.app");
-  finishSummary({ windows: 1, tabs: 4 });
+  pending.resolve([{ id: "10", title: "Docs", tabs: [] }]);
   await loading;
-  assert.deepEqual(snapshots.at(-1).browserCounts.chrome, { windows: 1, tabs: 4 });
+  assert.equal(reads, 1);
+  assert.deepEqual(snapshots.at(-1).browserCounts.chrome, { windows: 1, tabs: 0 });
 });
 
 test("browser tabs are cached in the root snapshot without blocking the initial list", async () => {
@@ -237,12 +241,8 @@ test("browser tabs are cached in the root snapshot without blocking the initial 
   const snapshots: MockValue[] = [];
   const tabs = [{ id: "10:0", title: "Docs", url: "https://example.com/docs" }];
   await loadWindowData((data: MockValue) => snapshots.push(data), {
-    queryWindows: async () => [{ ...native, app: "Google Chrome" }],
-    getRunningApplicationMetadata: async () => ({}),
-    queryAXWindows: async () => [],
-    getBrowserSummary: async () => {
-      throw new Error("Summary should not be needed when tabs can be loaded");
-    },
+    ...desktopQueries,
+    queryDesktopSnapshot: async () => ({ windows: [{ ...native, app: "Google Chrome" }], applications: [] }),
     getBrowserWindows: async () => [{ id: "10", title: "Docs", tabs }],
   });
   assert.deepEqual(snapshots[0].browserTabs, {});
@@ -255,25 +255,25 @@ test("AX fallback is queried for processes with any missing native reference", a
   const queried: number[] = [],
     snapshots: MockValue[] = [];
   await loadWindowData((data: MockValue) => snapshots.push(data), {
-    queryWindows: async () => [
-      native,
-      { ...native, id: 11, "has-ax-reference": false },
-      { ...native, id: 12, pid: 30, "has-ax-reference": false },
-    ],
-    getRunningApplicationMetadata: async () => ({}),
-    getBrowserSummary: async () => {
-      throw new Error("Unexpected browser");
-    },
-    queryAXWindows: async (pid: number) => {
-      queried.push(pid);
-      return [];
+    ...desktopQueries,
+    queryDesktopSnapshot: async () => ({
+      windows: [
+        native,
+        { ...native, id: 11, "has-ax-reference": false },
+        { ...native, id: 12, pid: 30, "has-ax-reference": false },
+      ],
+      applications: [],
+    }),
+    queryAXWindowsBatch: async (pids: number[]) => {
+      queried.push(...pids);
+      return { 20: [], 30: null };
     },
   });
   assert.deepEqual(queried, [20, 30]);
-  assert.deepEqual(snapshots.at(-1).axWindowsByPid, { 20: [], 30: [] });
+  assert.deepEqual(snapshots.at(-1).axWindowsByPid, { 20: [], 30: null });
 });
 
-test("Chromium summary uses the native Swift helper and skips it when multiple accessible windows exist", async () => {
+test("Chromium counts use the same native Swift response as its tab list", async () => {
   const calls: MockValue[] = [];
   const axWindowsOutput = [
     {
@@ -286,7 +286,7 @@ test("Chromium summary uses the native Swift helper and skips it when multiple a
       ],
     },
   ];
-  const { getNativeBrowserSummary } = modules({
+  const { getNativeBrowserWindows } = modules({
     "node:fs": { existsSync: () => true },
     "node:child_process": {
       execFile: (bin, args, options, callback) => {
@@ -301,22 +301,17 @@ test("Chromium summary uses the native Swift helper and skips it when multiple a
   })("src/browsers/native.ts");
 
   const singleNative = [{ ...native, id: 10777, app: "Microsoft Edge", space: 3 }];
-  assert.deepEqual(await getNativeBrowserSummary({ appName: "Microsoft Edge", engine: "chromium" }, singleNative), {
-    windows: 1,
-    tabs: 2,
-  });
+  assert.deepEqual(
+    summarizeBrowserWindows(
+      await getNativeBrowserWindows({ appName: "Microsoft Edge", engine: "chromium" }, singleNative),
+    ),
+    {
+      windows: 1,
+      tabs: 2,
+    },
+  );
   assert.equal(calls.length, 1);
   assert.equal(calls[0].options.timeout, 10000);
-
-  calls.length = 0;
-  const multiNative = [
-    { ...native, id: 57812, app: "Google Chrome", space: 1 },
-    { ...native, id: 57817, app: "Google Chrome", space: 3 },
-  ];
-  assert.deepEqual(await getNativeBrowserSummary({ appName: "Google Chrome", engine: "chromium" }, multiNative), {
-    windows: 2,
-  });
-  assert.equal(calls.length, 0);
 });
 
 test("WebKit browsers (Safari and Orion) are registered and supported via webkit-ax helper", async () => {
@@ -379,12 +374,8 @@ test("WebKit browsers (Safari and Orion) are registered and supported via webkit
   assert.equal(orion?.engine, "webkit");
 
   const singleNative = [{ ...native, id: 20400, pid: 41234, app: "Safari", space: 2 }];
-  assert.deepEqual(await client.getBrowserSummary(safari, singleNative), {
-    windows: 1,
-    tabs: 2,
-  });
-
   const windows = await client.getBrowserWindows(safari, singleNative);
+  assert.deepEqual(summarizeBrowserWindows(windows), { windows: 1, tabs: 2 });
   assert.equal(windows.length, 1);
   assert.equal(windows[0].space, 2);
   assert.equal(windows[0].tabs.length, 2);
@@ -403,16 +394,6 @@ test("WebKit browsers (Safari and Orion) are registered and supported via webkit
         args.length === 5,
     ),
   );
-
-  calls.length = 0;
-  const multiOrion = [
-    { ...native, id: 30001, app: "Orion", space: 1 },
-    { ...native, id: 30002, app: "Orion", space: 2 },
-  ];
-  assert.deepEqual(await client.getBrowserSummary(orion, multiOrion), {
-    windows: 2,
-  });
-  assert.equal(calls.length, 0);
 });
 
 test("AX subpage refresh updates its own snapshot and remains available when empty", async () => {
@@ -468,12 +449,8 @@ test("off-space app records produce an app action that restores UI only after a 
       snapshot = value;
     },
     {
-      queryWindows: async () => fallbackWindows,
-      getRunningApplicationMetadata: async () => ({}),
-      queryAXWindows: async () => [],
-      getBrowserSummary: async () => {
-        throw new Error("Unexpected browser");
-      },
+      ...desktopQueries,
+      queryDesktopSnapshot: async () => ({ windows: fallbackWindows, applications: [] }),
     },
   );
   const ops = operations({

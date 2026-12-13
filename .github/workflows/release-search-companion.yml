@@ -1,0 +1,70 @@
+name: Release Search companion
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and verify only, without publishing or updating the release feed
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: search-companion-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: node --import tsx --test tests/search-bridge.test.ts tests/search-companion.test.ts
+      - name: Package and check the Search ZIP
+        id: package
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = true ]; then
+            npm run package:search-companion
+          else
+            node --import tsx scripts/search-companion-release.ts prepare
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: search-companion-${{ github.run_id }}
+          path: dist/search-companion/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish Search companion
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.package.outputs.tag }}
+          ZIP: ${{ steps.package.outputs.file }}
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          gh release create "$TAG" "$ZIP" dist/search-companion/SHA256SUMS --target "$GITHUB_SHA" --latest=false --title "App Hopper for Search $VERSION" --notes "Install or update via Set up Search Integration in App Hopper. Reload the extension in Search after updating."
+      - name: Verify anonymous download before updating the feed
+        if: ${{ !inputs.dry_run }}
+        run: node --import tsx scripts/search-companion-release.ts verify-download
+      - name: Commit verified Search release metadata
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- assets/search-companion-integration.json
+          git commit -m "Pin Search companion release $VERSION"
+          gh auth setup-git
+          git push origin HEAD:main

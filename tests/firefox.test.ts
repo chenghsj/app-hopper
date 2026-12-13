@@ -1,3 +1,4 @@
+import { summarizeBrowserWindows } from "../src/browsers/snapshot";
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
@@ -144,10 +145,8 @@ test("extensionless Firefox adapter matches Chromium single-window and multi-win
   };
 
   // Single window: summary reports both window count (1) and tab count (2)
-  const singleSummary = await client.getBrowserSummary(firefoxConfig);
-  assert.deepEqual(singleSummary, { windows: 1, tabs: 2 });
-
   const singleWindows = await client.getBrowserWindows(firefoxConfig);
+  assert.deepEqual(summarizeBrowserWindows(singleWindows), { windows: 1, tabs: 2 });
   assert.equal(singleWindows.length, 1);
   assert.equal(singleWindows[0].space, 3);
   assert.equal(singleWindows[0].tabs.length, 2);
@@ -162,7 +161,7 @@ test("extensionless Firefox adapter matches Chromium single-window and multi-win
       tabs: [{ id: "55858:0", title: "New Tab", url: "" }],
     },
   ];
-  const multiSummary = await client.getBrowserSummary(firefoxConfig);
+  const multiSummary = summarizeBrowserWindows(await client.getBrowserWindows(firefoxConfig));
   assert.deepEqual(multiSummary, { windows: 2, tabs: undefined });
 
   // Focusing a tab invokes the Firefox AX helper directly

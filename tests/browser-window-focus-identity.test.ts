@@ -134,7 +134,7 @@ test("Firefox rechecks a single conflicting address with AX bracketed by compani
   const windows = await loadWindows({ firefoxAddress, events });
   assert.equal(windows.length, 1);
   assert.equal(windows[0].nativeWindowId, "155");
-  assert.equal(windows[0].focusVerified, true);
+  assert.equal("focusVerified" in windows[0], false);
   assert.deepEqual(events.slice(-3), ["list", "ax", "status"]);
   const changed = await loadWindows({ firefoxAddress, changedFocus: true });
   assert.equal(changed.length, 2);
@@ -161,7 +161,6 @@ test("a single native window never verifies a late companion focus observation",
     windows.map((window) => window.nativeWindowId),
     ["155", undefined],
   );
-  assert(windows.every((window) => !window.focusVerified));
 });
 
 test("Zen merges a current-Space companion with all sidebar Spaces despite an uncommitted address", async () => {
@@ -238,3 +237,63 @@ for (const option of ["changedFocus", "changedProcess", "foreignNative"] as cons
     assert(windows.slice(0, 2).every((window) => window.nativeWindowId === undefined));
   });
 }
+
+test("only the profile with unchanged focus can pair by focus when both profiles use window 1", async () => {
+  const other = "0123456789abcdef";
+  const owners = new Map([
+    [session, browserProcess],
+    [other, { ...browserProcess, pid: 124 }],
+  ]);
+  const native = [...owners.values()].map((owner, index) => ({
+    id: String(155 + index),
+    title: "Pending",
+    tabs: [],
+    tabListUnavailable: true,
+    activeTabUrl: "https://pending.example/",
+    browserProcess: owner,
+    isLastFocused: true,
+  }));
+  const checked: string[] = [];
+  const { getFirefoxWindows } = createLoader({
+    "node:fs/promises": { readdir: async () => [other, session].map((id) => id + ".sock") },
+    "./bridge-request": {
+      bridgeRequest: async (_path: string, _label: string, id: string, { command }: { command: string }) => {
+        const owner = owners.get(id);
+        if (command === "status") {
+          checked.push(id);
+          return { lastFocusedWindowId: 1, focusRevision: id === other ? 5 : 4, browserProcess: owner };
+        }
+        return [
+          {
+            id: 1,
+            title: "Mail",
+            isLastFocused: true,
+            focusRevision: 4,
+            browserProcess: owner,
+            tabs: [{ id: 11, title: "Mail", url: "https://mail.example/" }],
+          },
+        ];
+      },
+    },
+    "../helpers/browser-helper": { runBrowserHelper: async () => JSON.stringify(native) },
+  })("src/browsers/firefox.ts");
+  const windows: BrowserWindow[] = await getFirefoxWindows(
+    browser,
+    native.map((window) => ({
+      id: Number(window.id),
+      pid: window.browserProcess.pid,
+      app: "Zen",
+      title: window.title,
+      frame: { x: 0, y: 0, w: 800, h: 600 },
+    })),
+  );
+  assert.deepEqual(checked.sort(), [other, session]);
+  assert.deepEqual(
+    windows.map(({ id, nativeWindowId }) => [id, nativeWindowId]),
+    [
+      [other + ":1", undefined],
+      [session + ":1", "155"],
+      ["156", undefined],
+    ],
+  );
+});

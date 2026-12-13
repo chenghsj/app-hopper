@@ -1,3 +1,4 @@
+import { desktopQueries } from "./desktop-queries.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { EventEmitter } from "node:events";
@@ -84,6 +85,7 @@ test("two Firefox installations keep distinct seed windows, counts and focus act
   }));
   const store = load("src/window-data.ts").createWindowSearch({
     queries: {
+      ...desktopQueries,
       queryDesktopSnapshot: async () => ({ windows: native, applications: [] }),
       getBrowserWindows: async () => windows,
     },

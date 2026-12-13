@@ -5,10 +5,6 @@ import createLoader from "./load-ts.ts";
 import type { CleanupResult } from "../src/browser-integration-cleanup";
 import type { ZenBridgeStatus } from "../src/browsers/zen-workspace-files";
 
-const { hasFirefoxCompanionUpdate } = createLoader({ "../helpers/applescript": {}, "./firefox-integration": {} })(
-  "src/browsers/firefox-companion.ts",
-);
-
 function find(node: MockValue, title: string): MockValue {
   if (Array.isArray(node)) return node.map((child) => find(child, title)).find(Boolean);
   if (!node || typeof node !== "object") return;
@@ -88,6 +84,7 @@ function setup(
       useRef: () => busy,
     },
     "react/jsx-runtime": { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
+    "./browsers/search-integration": { removeSearchHost: async () => steps.push(["remove", "search"]) },
     "./browsers/firefox": {
       isFirefoxBridgeConnected: async () => state.connected,
       getFirefoxCompanionVersions: async () => state.versions,
@@ -122,7 +119,6 @@ function setup(
         if (options.downloadFailure) throw new Error("Checksum mismatch");
         return "/private/companion.xpi";
       },
-      hasFirefoxCompanionUpdate,
     },
     "./browsers/firefox-integration": {
       isFirefoxHostInstalled: async () => state.installed,

@@ -1,7 +1,6 @@
-import type { BrowserConfig, BrowserWindow, BrowserSummary } from "./types";
-import { withNativeWindowState } from "./snapshot";
-import { rememberSearchTabs, searchSessionVersion } from "./search-session";
-import { OSA_TIMEOUT_MS } from "../helpers/applescript";
+import type { BrowserConfig, BrowserWindow } from "./types";
+import { focusSearchTab, isSearchBridgeTab } from "./search-bridge";
+import { readSearchSnapshot } from "./search-snapshot";
 import { runBrowserHelper } from "../helpers/browser-helper";
 import { assertNativeTabTarget } from "../helpers/browser-tab-id";
 import { sortWindows } from "../helpers/window-utils";
@@ -18,13 +17,14 @@ function nativeEngine(browser: BrowserConfig) {
   return engines[browser.engine];
 }
 
-function parseAXWindows(raw: string, label: string): BrowserWindow[] {
+function parseAXWindows(raw: string, label: string, counts?: Map<string, number>): BrowserWindow[] {
   const value: unknown = JSON.parse(raw);
   if (!Array.isArray(value)) throw new Error(`Invalid ${label} window list`);
   return value.map((window) => {
     if (!window || typeof window !== "object" || typeof window.id !== "string" || !Array.isArray(window.tabs)) {
       throw new Error(`Invalid ${label} window`);
     }
+    if (Number.isSafeInteger(window.currentTabCount)) counts?.set(window.id, window.currentTabCount);
     const space =
       typeof window.space === "number" && Number.isSafeInteger(window.space) && window.space > 0
         ? window.space
@@ -101,23 +101,17 @@ export async function getNativeBrowserWindows(
     })),
   );
   const list = () => runBrowserHelper(engine.helper, ["list", appName, payload], signal);
-  const sessionVersion = searchSessionVersion();
-  const started = performance.now();
-  const stdout = await list().catch((error: unknown) => {
+  if (browser.engine !== "search") {
+    const stdout = await list();
     signal?.throwIfAborted();
-    const appleEventTimedOut = error instanceof Error && "code" in error && error.code === -1712;
-    if (browser.engine !== "search" || !appleEventTimedOut || performance.now() - started >= OSA_TIMEOUT_MS / 2) {
-      throw error;
-    }
-    // Rejoin the helper queue once so a pending focus can run before the retry.
-    return list();
-  });
-  signal?.throwIfAborted();
-  const windows = parseAXWindows(stdout, engine.label);
-  if (browser.engine !== "search") return windows;
-  const snapshot = withNativeWindowState(windows, nativeWindows);
-  rememberSearchTabs(snapshot, sessionVersion);
-  return snapshot;
+    return parseAXWindows(stdout, engine.label);
+  }
+  return readSearchSnapshot(
+    browser,
+    nativeWindows,
+    async (counts) => parseAXWindows(await list(), engine.label, counts),
+    signal,
+  );
 }
 
 /**
@@ -128,43 +122,21 @@ export async function focusNativeBrowserTab(
   windowId: string,
   tabId: string,
   expectedTitle = "",
+  expectedUrl?: string,
 ): Promise<void> {
   if (browser.engine === "search") {
     if (/^[a-f0-9]{64}$/.test(tabId)) throw new Error("Search tab list expired. Refresh the list.");
-    if (!/^\d+$/.test(windowId) || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(tabId)) {
+    const retained = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(tabId);
+    if (!/^\d+$/.test(windowId) || (!retained && !isSearchBridgeTab(tabId))) {
       throw new Error("Invalid Search tab or window ID");
     }
-  } else {
-    assertNativeTabTarget(windowId, tabId, nativeEngine(browser).label);
+    return focusSearchTab(browser, windowId, tabId, expectedTitle, expectedUrl);
   }
 
+  assertNativeTabTarget(windowId, tabId, nativeEngine(browser).label);
   const appName = browser.appName;
   const engine = nativeEngine(browser);
   // The helper resolves this browser's live window and retained tab reference.
   // Scanning every application's windows first makes focus wait on unrelated apps.
   await runBrowserHelper(engine.helper, ["focus", appName, windowId, tabId, expectedTitle]);
-}
-
-/** Count windows and (for a single window) tabs via the native Swift helper. */
-export async function getNativeBrowserSummary(
-  browser: BrowserConfig,
-  preloadedNativeWindows?: Window[],
-  signal?: AbortSignal,
-): Promise<BrowserSummary> {
-  signal?.throwIfAborted();
-  // When multiple accessible windows are already known from the native snapshot,
-  // the root view only displays the window count and does not need an extra helper call.
-  if (
-    preloadedNativeWindows &&
-    preloadedNativeWindows.length > 1 &&
-    preloadedNativeWindows.every((win) => win["has-ax-reference"] !== false)
-  ) {
-    return { windows: preloadedNativeWindows.length };
-  }
-
-  const windows = await getNativeBrowserWindows(browser, preloadedNativeWindows, signal);
-  return {
-    windows: windows.length,
-    tabs: windows.length === 1 && !windows[0].tabListUnavailable ? windows[0].tabs.length : undefined,
-  };
 }

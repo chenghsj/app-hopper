@@ -1,3 +1,4 @@
+import { summarizeBrowserWindows } from "../src/browsers/snapshot";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { EventEmitter } from "node:events";
@@ -51,7 +52,7 @@ function nativeWindows(appName: string, windows: BrowserWindow[]) {
   }));
 }
 
-const { reconcileFirefoxWindows, reconcileZenTabs } = createLoader({})("src/browsers/firefox-reconciliation.ts");
+const { reconcileFirefoxWindows } = createLoader({})("src/browsers/firefox-reconciliation.ts");
 const owner = { pid: 123, launchedAt: 1000 };
 const emptyZen: BrowserWindow = { id: `${session}:3`, title: "", tabs: [], browserProcess: owner };
 const emptyAX: BrowserWindow = { ...unavailableWindow("156"), browserProcess: owner };
@@ -125,7 +126,7 @@ for (const [appName, title] of [
     assert.equal(windows[0].nativeWindowId, "155");
     assert.equal(windows[0].tabs[0].id, `${session}:11`);
     assert.equal(windows[0].space, 1);
-    assert.deepEqual(await firefox.getFirefoxSummary(browser, native), { windows: 1, tabs: 1 });
+    assert.deepEqual(summarizeBrowserWindows(windows), { windows: 1, tabs: 1 });
   });
 }
 
@@ -197,7 +198,7 @@ for (const appName of ["Firefox", "Zen"]) {
         [`${session}:2`, "156", 2, `${session}:12`],
       ],
     );
-    assert.deepEqual(await firefox.getFirefoxSummary({ appName }, native), { windows: 2, tabs: undefined });
+    assert.deepEqual(summarizeBrowserWindows(windows), { windows: 2, tabs: undefined });
   });
 }
 
@@ -328,25 +329,41 @@ test("schemeless addresses with absolute URLs in queries and fragments reconcile
       assert.equal(windows.length, 1, `${appName}: ${address} must not duplicate the window`);
       assert.equal(windows[0].nativeWindowId, "155");
       assert.equal(windows[0].space, 3);
-      assert.deepEqual(await firefox.getFirefoxSummary(browser, native), { windows: 1, tabs: 1 });
+      assert.deepEqual(summarizeBrowserWindows(windows), { windows: 1, tabs: 1 });
     }
   }
 });
 
-test("Zen keeps the active companion URL when the verified sidebar shows only its hostname", () => {
+test("Zen keeps the active companion URL when the verified sidebar shows only its hostname", async () => {
+  const { observeFirefoxWindows } = createLoader({})("src/browsers/firefox-observation.ts");
   const active = { id: `${session}:11`, title: "Project", url: "https://mail.example/inbox" };
   const window = {
     id: `${session}:1`,
     title: active.title,
     activeTabUrl: active.url,
     tabs: [active],
-    focusVerified: true,
+    isLastFocused: true,
+    focusRevision: 4,
+    browserProcess: owner,
   };
-  const row = { id: "zen-space:ax-1", title: active.title, url: "mail.example", workspace: "test" };
-  assert.deepEqual(reconcileZenTabs(window, [row]).tabs, [{ ...active, workspace: "test" }]);
-  assert.equal(reconcileZenTabs({ ...window, focusVerified: false }, [row]).tabs.length, 2);
+  async function tabsFor(url: string, focusRevision = 4, nativeFocused = true) {
+    const row = { id: "zen-space:ax-1", title: active.title, url, workspace: "test" };
+    const ax = { ...window, id: "155", isLastFocused: nativeFocused };
+    const windows: BrowserWindow[] = await observeFirefoxWindows({
+      browserId: "zen",
+      profiles: Promise.resolve([window]),
+      nativeWindows: nativeWindows("Zen", [ax]),
+      scopeProfiles: async () => [window],
+      readAX: async () => ({ windows: [ax], spaceTabs: new Map([[ax.id, [row]]]) }),
+      readStatus: async () => ({ lastFocusedWindowId: 1, focusRevision, browserProcess: owner }),
+    });
+    return windows[0].tabs;
+  }
+  assert.deepEqual(await tabsFor("mail.example"), [{ ...active, workspace: "test" }]);
+  assert.equal((await tabsFor("mail.example", 5)).length, 2);
+  assert.equal((await tabsFor("mail.example", 4, false)).length, 2, "content alone cannot verify the focused AX row");
   for (const url of ["other.example", "mail.example/archive", "https://mail.example/"]) {
-    assert.equal(reconcileZenTabs(window, [{ ...row, url }]).tabs.length, 2);
+    assert.equal((await tabsFor(url)).length, 2);
   }
 });
 
@@ -396,14 +413,22 @@ test("two same-title Zen sidebar tabs count twice and the ambiguous companion ID
     window.tabs.map((tab: { workspace: string }) => tab.workspace),
     ["Work", "Personal"],
   );
-  assert.equal((await adapterUnderTest.getFirefoxSummary(zen, native)).tabs, 2);
+  assert.equal(summarizeBrowserWindows([window]).tabs, 2);
   const app = { id: "Zen", name: "Zen", windows: [], pids: [] };
-  const { searchApplications, searchBrowserWindows, resolveSearchResult } = createLoader({})("src/search-results.ts");
+  const { searchApplications, searchBrowserWindows } = createLoader({})("src/search-results.ts");
   assert.equal(searchBrowserWindows([window], "Zen", "Inbox").length, 2);
   assert.equal(searchApplications([app], "Inbox", { zen: [window] }, {}).length, 2);
   const [match] = searchApplications([app], "mail.example", { zen: [window] }, {});
   assert.equal(match.tab.id, `${session}:11`);
-  assert.equal(resolveSearchResult(match, [app], { zen: [window] }, {}).tab.id, match.tab.id);
+  const load = createLoader({});
+  const data = { browserTabs: { zen: [window] }, axWindowsByPid: {}, browserCounts: {} };
+  const evidence = load("src/app-window-evidence.ts").buildAppWindowEvidenceMap([app], data);
+  const retained = load("src/application-selection.ts").applicationResults(
+    { cached: [], target: match },
+    { apps: [app], data, evidence },
+    { matches: [] },
+  );
+  assert.equal(retained.target.tab.id, match.tab.id);
   bridge[0].tabs.push({ id: 12, title: "Inbox", url: "https://personal.example/inbox" });
   const [both] = await adapter(bridge, ax).getFirefoxWindows(zen, native);
   assert.deepEqual(

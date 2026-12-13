@@ -1,3 +1,5 @@
+import { deferred } from "./deferred.ts";
+import { desktopQueries } from "./desktop-queries.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { MockValue } from "./load-ts.ts";
@@ -10,26 +12,12 @@ const native = { id: 10, pid: 20, app: "Firefox", title: "Current", "has-ax-refe
 const tabs = [{ id: "10", title: "Current", tabs: [{ id: "tab:1", title: "Docs", url: "" }] }];
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: Error) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-}
-
 function fixture(queries: Record<string, MockValue> = {}, cached?: MockValue) {
   const writes: MockValue[] = [];
   const store = createWindowSearch({
     queries: {
-      queryWindows: async () => [native],
-      getRunningApplicationMetadata: async () => ({}),
-      queryAXWindows: async () => [],
-      getBrowserSummary: async () => {
-        throw new Error("Unexpected summary");
-      },
+      ...desktopQueries,
+      queryDesktopSnapshot: async () => ({ windows: [native], applications: [] }),
       getBrowserWindows: async () => tabs,
       ...queries,
     },
@@ -79,7 +67,7 @@ test("a new Search helper session publishes only freshly listed tab handles", as
   const searchWindow = { ...native, app: "Search" };
   const previous = [{ ...tabs[0], tabs: [{ ...tabs[0].tabs[0], id: "expired" }] }];
   const { search } = fixture(
-    { queryWindows: async () => [searchWindow] },
+    { queryDesktopSnapshot: async () => ({ windows: [searchWindow], applications: [] }) },
     {
       ...emptyWindowData(),
       windows: [searchWindow],
@@ -130,8 +118,7 @@ test("fresh app data retains valid enrichment until a completed empty tab observ
   ];
   const { search, writes } = fixture(
     {
-      queryWindows: async () => [fresh],
-      getRunningApplications: async () => applications,
+      queryDesktopSnapshot: async () => ({ windows: [fresh], applications }),
       getApplicationOrder: async () => [40, 20],
       getBrowserWindows: () => browser.promise,
     },
@@ -159,7 +146,10 @@ for (const outcome of ["success", "failure"]) {
     const fresh = { ...native, id: 11 };
     let calls = 0;
     const { search, writes } = fixture({
-      queryWindows: () => (++calls === 1 ? firstNative.promise : Promise.resolve([fresh])),
+      queryDesktopSnapshot: async () => ({
+        windows: ++calls === 1 ? await firstNative.promise : [fresh],
+        applications: [],
+      }),
       getBrowserWindows: (_browser: MockValue, windows: MockValue[]) => (windows[0].id === 11 ? browser.promise : []),
     });
     const first = search.refresh();
@@ -184,7 +174,10 @@ for (const stage of ["native", "enrichment"]) {
     const pending = deferred<MockValue[]>();
     let first = true;
     const { search, writes, updates, unsubscribe } = fixture({
-      queryWindows: () => (stage === "native" && first ? pending.promise : Promise.resolve([native])),
+      queryDesktopSnapshot: async () => ({
+        windows: stage === "native" && first ? await pending.promise : [native],
+        applications: [],
+      }),
       getBrowserWindows: () => (stage === "enrichment" && first ? pending.promise : Promise.resolve(tabs)),
     });
     const loading = search.refresh();
@@ -213,11 +206,7 @@ test("cancelling native discovery prevents every later enrichment query from sta
   const pending = deferred<MockValue[]>();
   const calls: string[] = [];
   const { search, writes, toasts } = fixture({
-    queryWindows: () => pending.promise,
-    getRunningApplications: async () => {
-      calls.push("applications");
-      return [];
-    },
+    queryDesktopSnapshot: async () => ({ windows: await pending.promise, applications: [] }),
     getApplicationOrder: async () => {
       calls.push("order");
       return [];
@@ -230,9 +219,9 @@ test("cancelling native discovery prevents every later enrichment query from sta
       calls.push("browser");
       return tabs;
     },
-    queryAXWindows: async () => {
+    queryAXWindowsBatch: async () => {
       calls.push("ax");
-      return [];
+      return {};
     },
   });
   const loading = search.refresh();
@@ -245,14 +234,14 @@ test("cancelling native discovery prevents every later enrichment query from sta
   assert.deepEqual(toasts, []);
 });
 
-test("cancelling the application query prevents windowless-app AX queries from starting", async () => {
+test("cancelling the combined desktop query prevents windowless-app AX queries from starting", async () => {
   const applications = deferred<MockValue[]>();
   const calls: number[] = [];
   const { search } = fixture({
-    getRunningApplications: () => applications.promise,
-    queryAXWindows: async (pid: number) => {
-      calls.push(pid);
-      return [];
+    queryDesktopSnapshot: async () => ({ windows: [], applications: await applications.promise }),
+    queryAXWindowsBatch: async (pids: number[]) => {
+      calls.push(...pids);
+      return {};
     },
   });
   const loading = search.refresh();
@@ -266,10 +255,10 @@ test("cancelling the application query prevents windowless-app AX queries from s
 test("replacing a refresh aborts its native query before the new snapshot is loaded", async () => {
   const signals: AbortSignal[] = [];
   const { search, writes } = fixture({
-    queryWindows: (signal: AbortSignal) => {
+    queryDesktopSnapshot: (signal: AbortSignal) => {
       assert(signal, "Pass cancellation to the native query");
       signals.push(signal);
-      if (signals.length > 1) return Promise.resolve([native]);
+      if (signals.length > 1) return Promise.resolve({ windows: [native], applications: [] });
       return new Promise((_resolve, reject) =>
         signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
       );
@@ -292,9 +281,9 @@ test("a failed refresh keeps the completed snapshot and clears its error when re
   const failure = new Error("Window query failed");
   const { search, writes } = fixture(
     {
-      queryWindows: async () => {
+      queryDesktopSnapshot: async () => {
         if (fail) throw failure;
-        return [];
+        return { windows: [], applications: [] };
       },
     },
     cached,
@@ -335,13 +324,10 @@ test("fresh native identities discard closed-window and restarted-browser enrich
     const fresh = { ...first, pid: restarted ? 99 : first.pid };
     const { search } = fixture(
       {
-        queryWindows: async () => [fresh],
-        getRunningApplications: async () => [{ pid: fresh.pid, localizedName: "Firefox" }],
-        getRunningApplicationMetadata: async () => ({}),
-        queryAXWindows: async () => [],
-        getBrowserSummary: async () => {
-          throw new Error("Unexpected summary");
-        },
+        queryDesktopSnapshot: async () => ({
+          windows: [fresh],
+          applications: [{ pid: fresh.pid, localizedName: "Firefox" }],
+        }),
         getBrowserWindows: () => browser.promise,
       },
       previous,
@@ -380,7 +366,7 @@ test("removing a confirmed missing window invalidates pending enrichment and pru
   let first = true;
   const { search, writes } = fixture(
     {
-      queryWindows: async () => windows,
+      queryDesktopSnapshot: async () => ({ windows: windows, applications: [] }),
       getApplicationOrder: async () => [30, 20],
       getBrowserWindows: () => (first ? browser.promise : Promise.resolve([otherTabs])),
     },
@@ -420,7 +406,7 @@ test("removing a window from a cold partial load never commits that partial obse
 
 test("removal keeps a reused window ID belonging to another process", async () => {
   const reused = { ...native, pid: 99 };
-  const { search, writes } = fixture({ queryWindows: async () => [reused] });
+  const { search, writes } = fixture({ queryDesktopSnapshot: async () => ({ windows: [reused], applications: [] }) });
   await search.refresh();
   search.removeWindow(native);
   assert.deepEqual(search.getSnapshot().data.windows, [reused]);
@@ -437,10 +423,7 @@ test("corrupt or unavailable caches do not prevent a completed live search", asy
   ]) {
     const search = createWindowSearch({
       queries: {
-        queryWindows: async () => [],
-        getRunningApplicationMetadata: async () => ({}),
-        queryAXWindows: async () => [],
-        getBrowserSummary: async () => ({ windows: 0 }),
+        ...desktopQueries,
       },
       cache: {
         get,
@@ -458,9 +441,9 @@ test("the React adapter renders cold failures and wires retry to the real search
   const failure = new Error("Accessibility query failed");
   let fail = true;
   const { search, hook, toasts } = fixture({
-    queryWindows: async () => {
+    queryDesktopSnapshot: async () => {
       if (fail) throw failure;
-      return [];
+      return { windows: [], applications: [] };
     },
   });
   await search.refresh();
@@ -490,7 +473,7 @@ test("Raycast request state preserves arrangements and URL search as progressive
   for (const [arrangement, result] of Object.entries(expected)) {
     const browser = deferred<MockValue[]>();
     const { search, hook } = fixture({
-      queryWindows: async () => [firefox, notes],
+      queryDesktopSnapshot: async () => ({ windows: [firefox, notes], applications: [] }),
       getApplicationOrder: async () => [40, 20],
       getBrowserWindows: () => browser.promise,
     });
@@ -540,7 +523,9 @@ test("Raycast request state preserves arrangements and URL search as progressive
 test("unmounting cancels late results and failures without a toast or cache write", async () => {
   for (const outcome of ["success", "failure"]) {
     const pending = deferred<MockValue[]>();
-    const { search, hook, writes, toasts } = fixture({ queryWindows: () => pending.promise });
+    const { search, hook, writes, toasts } = fixture({
+      queryDesktopSnapshot: async () => ({ windows: await pending.promise, applications: [] }),
+    });
     const loading = search.refresh();
     hook.unmount();
     if (outcome === "success") pending.resolve([native]);
@@ -642,9 +627,7 @@ test("combined desktop snapshot publishes apps immediately and batches fallback 
   const batchCalls: number[][] = [];
   const fallbackWindow = { id: 11, pid: 30, app: "TauriApp", title: "Tauri", "has-ax-reference": false };
   await loadWindowData((data: MockValue) => snapshots.push(data), {
-    queryWindows: async () => assert.fail("Combined desktop snapshot should replace separate queryWindows"),
-    getRunningApplications: async () =>
-      assert.fail("Combined desktop snapshot should replace separate getRunningApplications"),
+    ...desktopQueries,
     queryDesktopSnapshot: async () => ({
       windows: [native, fallbackWindow],
       applications: [
@@ -654,7 +637,6 @@ test("combined desktop snapshot publishes apps immediately and batches fallback 
       ],
     }),
     getRunningApplicationMetadata: async () => ({}),
-    queryAXWindows: async () => assert.fail("Batched AX query should replace per-PID AppleScript calls"),
     queryAXWindowsBatch: async (pids: number[]) => {
       batchCalls.push(pids);
       return {
@@ -662,19 +644,22 @@ test("combined desktop snapshot publishes apps immediately and batches fallback 
         40: [],
       };
     },
-    getBrowserSummary: async () => ({ windows: 1, tabs: 1 }),
+    getBrowserWindows: async () => tabs,
   });
   assert.equal(snapshots[0].applications.length, 3, "First publication already includes running applications");
   assert.deepEqual(batchCalls, [[30, 40]], "Fallback and windowless PIDs share one native batch query");
   assert.equal(snapshots.at(-1).axWindowsByPid[30][0].title, "Tauri");
   assert.deepEqual(snapshots.at(-1).axWindowsByPid[40], []);
+  assert.deepEqual(snapshots.at(-1).browserTabs.firefox, tabs);
 });
 
 test("the previous desktop is only a seed until a reopened command gets its new native windows", async () => {
   const next = deferred<MockValue[]>();
   let calls = 0;
   const { search, hook } = fixture(
-    { queryWindows: () => (++calls === 1 ? Promise.resolve([native]) : next.promise) },
+    {
+      queryDesktopSnapshot: async () => ({ windows: ++calls === 1 ? [native] : await next.promise, applications: [] }),
+    },
     { ...emptyWindowData(), windows: [native] },
   );
   assert.equal(hook.render(true, false).isFromCache, true);

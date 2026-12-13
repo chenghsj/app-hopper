@@ -1,6 +1,18 @@
 import Foundation
 
 typealias Strip = SearchTabStrip
+// Hiding Search suppresses its offscreen Space animation. Never hide a
+// visible, fullscreen, minimized, unknown or additional window.
+func offscreen(_ visible: Bool? = false, ids: [UInt32] = [10], active: Bool = false,
+               hidden: Bool = false, minimized: Bool = false, fullscreen: Bool = false) -> Bool {
+  SearchBrowserHelper.canSkipSpaceAnimation(windowID: 10, windowIDs: ids, onScreen: visible,
+                                           active: active, hidden: hidden, minimized: minimized, fullscreen: fullscreen)
+}
+precondition(offscreen())
+precondition(offscreen(ids: []), "AX omits the verified off-desktop window from its visible list")
+precondition(!offscreen(true) && !offscreen(nil) && !offscreen(ids: [10, 11]) && !offscreen(ids: [11]))
+precondition(!offscreen(active: true) && !offscreen(hidden: true))
+precondition(!offscreen(minimized: true) && !offscreen(fullscreen: true))
 let denial = NSError(domain: "SearchBrowser", code: -1743)
 let native = [NativeWindowInput(id: 10, pid: 42, space: 1, title: "First", documentUrl: nil),
               NativeWindowInput(id: 11, pid: 42, space: 2, title: "Second", documentUrl: nil),

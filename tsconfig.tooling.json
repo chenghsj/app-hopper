@@ -1,11 +1,18 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["scripts/**/*.ts", "tests/**/*.ts", "eslint.config.ts", "raycast-env.d.ts"],
+  "include": [
+    "assets/search-companion/background.js",
+    "scripts/**/*.ts",
+    "tests/**/*.ts",
+    "eslint.config.ts",
+    "raycast-env.d.ts"
+  ],
   "compilerOptions": {
     "module": "preserve",
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "noEmit": true,
+    "allowJs": true,
     "lib": ["ES2023", "DOM"]
   },
   "exclude": ["scripts/prototypes/**", "tests/fixtures/zen-workspace-smoke.ts"]

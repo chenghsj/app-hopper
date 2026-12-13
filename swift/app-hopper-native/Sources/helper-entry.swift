@@ -36,6 +36,8 @@ func runHelper(helper: String, args: [String]) async {
         BrowserHelperRuntime.run(args: args, list: WebKitHelper.handleList, focus: WebKitHelper.handleFocus)
       case "firefox-ax":
         BrowserHelperRuntime.run(args: args, list: FirefoxHelper.handleList, focus: FirefoxHelper.handleFocus)
+      case "search-bridge":
+        try FirefoxBridge.start(args: args, search: true)
       case "firefox-bridge":
         try FirefoxBridge.start(args: args)
       default:

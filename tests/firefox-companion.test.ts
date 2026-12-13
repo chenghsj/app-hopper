@@ -1,3 +1,4 @@
+import { hasFirefoxCompanionUpdate } from "../src/browsers/companion-release";
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs/promises";
@@ -214,10 +215,10 @@ test("release preparation refuses an unsigned ZIP and leaves release configurati
 });
 
 test("companion updates compare all connected profile versions numerically without downgrading", async (t) => {
-  const { release, integration } = await fixture(t);
-  assert.equal(integration.hasFirefoxCompanionUpdate(["0.9.0", "1.0.0"], release), true);
-  assert.equal(integration.hasFirefoxCompanionUpdate(["1.0.0", "2.0.0"], release), false);
-  assert.equal(integration.hasFirefoxCompanionUpdate(["1.9.0"], { ...release, version: "1.10.0" }), true);
+  const { release } = await fixture(t);
+  assert.equal(hasFirefoxCompanionUpdate(["0.9.0", "1.0.0"], release), true);
+  assert.equal(hasFirefoxCompanionUpdate(["1.0.0", "2.0.0"], release), false);
+  assert.equal(hasFirefoxCompanionUpdate(["1.9.0"], { ...release, version: "1.10.0" }), true);
 });
 
 test("Firefox and Zen accept the same signed identity while keeping separate caches", async (t) => {

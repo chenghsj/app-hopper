@@ -1,3 +1,4 @@
+import { desktopQueries } from "./desktop-queries.ts";
 import type { MockValue } from "./load-ts.ts";
 import type { TestNode } from "./render-ui.ts";
 import assert from "node:assert/strict";
@@ -607,14 +608,11 @@ test("mixed native and AX windows load and search without losing fallback target
   const snapshots: MockValue[] = [];
   const queried: number[] = [];
   await loadWindowData((data: MockValue) => snapshots.push(data), {
-    queryWindows: async () => nativeWindows,
-    getRunningApplicationMetadata: async () => ({}),
-    queryAXWindows: async (pid: number) => {
-      queried.push(pid);
-      return axWindows;
-    },
-    getBrowserSummary: async () => {
-      throw new Error("Not a browser");
+    ...desktopQueries,
+    queryDesktopSnapshot: async () => ({ windows: nativeWindows, applications: [] }),
+    queryAXWindowsBatch: async (pids: number[]) => {
+      queried.push(...pids);
+      return { 3: axWindows };
     },
   });
   assert.deepEqual(queried, [3]);

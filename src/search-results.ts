@@ -1,9 +1,4 @@
-import {
-  getAppBrowser,
-  buildAppWindowEvidenceMap,
-  type AppWindowEvidence,
-  type AppWindowEvidenceMap,
-} from "./app-window-evidence";
+import { buildAppWindowEvidenceMap, type AppWindowEvidence, type AppWindowEvidenceMap } from "./app-window-evidence";
 import type { BrowserConfig, BrowserWindow, BrowserTab } from "./browsers/types";
 import type { AppGroup, Window, AXWindow } from "./windows";
 import {
@@ -115,83 +110,6 @@ export function compareSearchResults(a: SearchResult, b: SearchResult): number {
     return first < second ? -1 : 1;
   }
   return 0;
-}
-
-/** Resolve held rows from live identities, even when search filtering hides them. */
-export function resolveSearchResult(
-  result: SearchResult,
-  apps: AppGroup[],
-  browserTabs: Record<string, BrowserWindow[]>,
-  axWindowsByPid: Record<number, AXWindow[] | null>,
-  evidenceByAppId?: AppWindowEvidenceMap,
-): SearchResult | undefined {
-  const app = apps.find((candidate) => candidate.id === result.app.id);
-  if (!app) return undefined;
-  switch (result.kind) {
-    case "app":
-      return { ...result, app };
-    case "window": {
-      const window = app.windows.find(
-        (candidate) => candidate.pid === result.window.pid && candidate.id === result.window.id,
-      );
-      if (!window) return undefined;
-      const browser = getAppBrowser(app);
-      const browserWindow = browserTabs[browser?.id ?? ""]?.find(
-        (candidate) => (candidate.nativeWindowId ?? candidate.id) === String(window.id),
-      );
-      return { ...result, app, window, browser, browserWindow };
-    }
-    case "ax-window": {
-      if (!app.pids.includes(result.window.pid)) return undefined;
-      const window = axWindowsByPid[result.window.pid]?.find(
-        (candidate) =>
-          candidate.index === result.window.index &&
-          candidate.title === result.window.title &&
-          candidate.subrole === result.window.subrole,
-      );
-      return window ? { ...result, app, window } : undefined;
-    }
-    case "tab": {
-      const evidence =
-        evidenceByAppId ?? buildAppWindowEvidenceMap(apps, { browserTabs, axWindowsByPid, browserCounts: {} });
-      const browser = evidence.get(app.id)?.browser;
-      if (!browser || browser.config.id !== result.browser.id || browser.config.appPath !== result.browser.appPath)
-        return undefined;
-      const window = browser.snapshot.windows?.find((candidate) => candidate.id === result.window.id);
-      const tab =
-        window?.tabs.find((candidate) => candidate.id === result.tab.id) ??
-        window?.urlSearchTabs?.find((candidate) => candidate.id === result.tab.id);
-      return window && tab ? { ...result, app, window, tab } : undefined;
-    }
-  }
-}
-
-/** Only a unique, fully identified cached page can follow a new live handle. */
-export function resolveReplacementSearchResult(
-  vanished: SearchResult,
-  candidates: readonly SearchResult[],
-): SearchResult | undefined {
-  if (vanished.kind !== "tab" || !vanished.tab.url) return undefined;
-  const previous = vanished.tab;
-  const samePage = (tab: BrowserTab) =>
-    tab.title === previous.title &&
-    tab.url === previous.url &&
-    (previous.workspaceId ? tab.workspaceId === previous.workspaceId : tab.workspace === previous.workspace);
-  const unique = (window: BrowserWindow) =>
-    [...window.tabs, ...(window.urlSearchTabs ?? [])].filter(samePage).length === 1;
-  if (!unique(vanished.window)) return undefined;
-
-  const windowId = vanished.window.nativeWindowId ?? vanished.window.id;
-  const matches = candidates.filter(
-    (candidate): candidate is Extract<SearchResult, { kind: "tab" }> =>
-      candidate.kind === "tab" &&
-      candidate.app.id === vanished.app.id &&
-      candidate.browser.id === vanished.browser.id &&
-      candidate.browser.appPath === vanished.browser.appPath &&
-      (candidate.window.nativeWindowId ?? candidate.window.id) === windowId &&
-      samePage(candidate.tab),
-  );
-  return matches.length === 1 && unique(matches[0].window) ? matches[0] : undefined;
 }
 
 function tabFields(

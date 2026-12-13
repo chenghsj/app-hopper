@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { applicationResults, initialSelection, type Selection } from "../src/application-selection";
+import { buildAppWindowEvidenceMap } from "../src/app-window-evidence";
+import { searchApplications } from "../src/search-results";
 import type { AppListOrder } from "../src/app-groups";
 import type { useApplicationSearch } from "../src/use-application-search";
 import type { AppGroup } from "../src/windows";
@@ -119,7 +122,7 @@ function searchHarness(apps: AppGroup[], order: AppListOrder = "recent") {
 
 const rows = (view: SearchView) => view.groups.flatMap((group) => group.items);
 const titles = (view: SearchView) =>
-  rows(view).map(({ item }) => {
+  rows(view).map((item) => {
     if (item.kind === "app") return item.app.name;
     if (item.kind === "tab") return item.tab.title;
     return item.window.title;
@@ -139,7 +142,7 @@ test("application search owns typing, enrichment, live targets, disappearance an
   assert.deepEqual(titles(enriched), ["GitHub docs", "Reference"]);
   assert.equal(enriched.hasQuery, true);
   assert.equal(enriched.hasResults, true);
-  const selectedId = rows(enriched).find((row) => row.item.kind === "tab" && row.item.tab.id === original.id)!.item.id;
+  const selectedId = rows(enriched).find((row) => row.kind === "tab" && row.tab.id === original.id)!.id;
   enriched.listProps.onSelectionChange(selectedId);
 
   const latest = { ...original, title: "Renamed reference", url: "https://example.org" };
@@ -148,7 +151,7 @@ test("application search owns typing, enrichment, live targets, disappearance an
   const updated = hook.render();
   assert.deepEqual(titles(updated), ["GitHub", "GitHub docs", "Renamed reference"]);
   assert.equal(updated.listProps.selectedItemId, selectedId);
-  const target = rows(updated).find((row) => row.item.id === selectedId)!.item;
+  const target = rows(updated).find((row) => row.id === selectedId)!;
   assert.equal(target.kind, "tab");
   if (target.kind !== "tab") assert.fail("expected the original tab target");
   assert.equal(target.tab, latest, "held rows use the exact live target even when it no longer matches the query");
@@ -171,6 +174,34 @@ test("application search owns typing, enrichment, live targets, disappearance an
   assert.deepEqual(hook.saved, [], "typing, selection and refresh do not overwrite the saved arrangement");
 });
 
+test("a cached selection transfers once, follows a renamed live tab, then stays cleared after it closes", () => {
+  const apps = [app(1, "Zen")];
+  const page = { title: "Dashboard", url: "https://example.org/", workspaceId: "work", workspace: "Work" };
+  function observe(id?: string, title = page.title) {
+    const tabs = id ? [{ ...page, id, title }] : [];
+    const data = {
+      isFromCache: id === "cached",
+      browserTabs: { zen: [{ id: "10", title: "Zen", tabs }] },
+      browserCounts: {},
+      axWindowsByPid: {},
+    };
+    const matches = searchApplications(apps, "dashboard", data.browserTabs, {});
+    const observation = { apps, data, evidence: buildAppWindowEvidenceMap(apps, data) };
+    return (selected: Selection = initialSelection(data)) => applicationResults(selected, observation, { matches });
+  }
+  const cached = observe("cached")();
+  const live = observe("live")({ ...cached, target: cached.groups[0].items[0] });
+  assert.equal(live.target?.id, "tab:zen:10:live");
+  const renamed = observe("live", "Report")(live);
+  assert.equal(renamed.target?.id, live.target?.id);
+  assert.equal(renamed.target?.kind === "tab" && renamed.target.tab.title, "Report");
+  const closed = observe()(renamed);
+  assert.equal(closed.target, undefined);
+  const reopened = observe("lookalike")(closed);
+  assert.equal(reopened.groups[0].items[0].id, "tab:zen:10:lookalike");
+  assert.equal(reopened.target, undefined);
+});
+
 test("replacement tab handles must identify the selected browser Space", () => {
   const work = { workspace: "Work", workspaceId: "work" };
   const personal = { workspace: "Personal", workspaceId: "personal" };
@@ -183,7 +214,7 @@ test("replacement tab handles must identify the selected browser Space", () => {
     hook.options.data.browserTabs = { zen: [window] };
     hook.render().listProps.onSearchTextChange("dashboard");
     const initial = hook.render();
-    initial.listProps.onSelectionChange(rows(initial)[0].item.id);
+    initial.listProps.onSelectionChange(rows(initial)[0].id);
     const tabs = current.map((space, index) => ({ ...page, ...space, id: `fresh-${index}` }));
     hook.options.data.isFromCache = false;
     hook.options.data.browserTabs = { zen: [{ ...window, tabs }] };
