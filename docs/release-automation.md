@@ -50,8 +50,8 @@ The first [Search 1.0.0 release](https://github.com/chenghsj/app-hopper/releases
 
 The [source CI](https://github.com/chenghsj/app-hopper/actions/runs/49068218632), [dry run](https://github.com/chenghsj/app-hopper/actions/runs/49069163937) and [publish run](https://github.com/chenghsj/app-hopper/actions/runs/49069277636) used [`65444ff`](https://github.com/chenghsj/app-hopper/commit/65444ff387c02b61f8932af4e76e8ecd21f5dfe4). The [feed update](https://github.com/chenghsj/app-hopper/commit/e9adb262f27d23db917c8decc8026098a5ff7ff3) changed only the Search feed. The anonymous ZIP download matched the dry run and local package byte for byte.
 
-| Tag | ZIP SHA-256 |
-| --- | --- |
+| Tag                        | ZIP SHA-256                                                        |
+| -------------------------- | ------------------------------------------------------------------ |
 | `search-companion-v1.0.0` | `bdcf6a99a06e4e4a3d013fa15e3e143c80c4df4a883f7ea128e1624cd3423ac7` |
 
 ### 1. Prepare the source
@@ -75,8 +75,8 @@ The [source CI](https://github.com/chenghsj/app-hopper/actions/runs/49068218632)
 
 ### 4. Submit and confirm
 
-- [ ] Check the current Raycast Store PR template. Include the verified downloads, actual browser scenarios, simulated cases and remaining limitations. Submit the Store PR separately from the source change.
-- [ ] After approval, verify a clean Store installation and an existing installation. Confirm the version offered by Setup and the version reported after reloading Search.
+- [x] Submit [Raycast Store PR #35008](https://github.com/raycast/extensions/pull/35008) using the upstream template. Include the verified downloads, actual browser scenarios, simulated cases and remaining limitations.
+- [ ] Once the update is available in the Store, test a clean installation and an upgrade from the previous Store version. Confirm the running command uses the Store bundle. In each case, compare the Search version offered by Setup with the version reported by **Check Connection** after reloading. Record the results in [Compatibility](compatibility.md#current-evidence).
 
 For later compatible Search-only updates, follow [Release the Search companion](#release-the-search-companion). Changes to the Raycast command or native helper still require a Store update.
 
