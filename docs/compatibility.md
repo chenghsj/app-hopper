@@ -8,21 +8,28 @@
 | Intel Macs                                  | The build contains an x86_64 helper                                                       | Execution on Intel hardware                   |
 | Search 1.0.23                               | Switch between tabs and Spaces in two same-size windows                                   | Multiple profiles                             |
 | Search 1.0.28                               | Switch between pins in the same Space and across Spaces with the sidebar folded           | Other sidebar layouts and multiple profiles   |
-| Search 1.0.28 with local companion 1.0.0    | Switching within and across Search Spaces, macOS desktop focus and private tab exclusion   | Multiple windows and restart after setup      |
+| Search 1.0.28 with companion 1.0.0          | Switching within and across Search Spaces, macOS desktop focus and private tab exclusion   | Multiple windows and restart after setup      |
 | Zen 1.24.3b                                 | Search and switch across Spaces with the sidebar visible and no add-on                    | Other sidebar layouts                         |
 | Zen 1.24.3b with companion 1.0.4            | Search and switch across Spaces with the sidebar shown in Compact Mode                    | Custom sidebar layouts                        |
 | Firefox and Zen with signed companion 1.0.1 | Background URL search and reconnection after restart                                      | Clean installation and signed-version upgrade |
+| Firefox and Zen Setup with signed 1.0.4     | Public XPI and version offered for new installations and upgrades from 1.0.3              | Browser confirmation in a clean profile       |
 | Zen with workspace bridge                   | Cross-Space switching on 1.24.1b and grouping on 1.24.3b with development companion 1.0.4 | Private windows and a signed 1.0.4 build      |
 
 App Hopper is for macOS. The helper targets macOS 13, but the extension also depends on Raycast’s system requirements. Other macOS versions need runtime testing.
 
-### Store update candidate (2026-12-12)
+### Search release and Store candidate (2026-12-13)
 
-On macOS 27.2.1 with Node 24, a clean export passed dependency installation, distribution build, typecheck and lint. All 433 source tests passed with four concurrent test files. The Swift helper contains arm64 and x86_64 slices.
+The [Search 1.0.0 ZIP](https://github.com/chenghsj/app-hopper/releases/tag/search-companion-v1.0.0) matched the published SHA-256 and the bundled files. The [release checklist](release-automation.md#first-search-release-and-store-rollout) records the source revision, feed commit and Store review status.
 
-In Raycast, the distribution build listed apps and browser tabs. The action panel showed Hide, Quit and Force Quit. [Manage Browser Integrations](images/browser-integrations.jpg) opened both setup screens. Firefox reported companion 1.0.3 and offered 1.0.4. Zen reported 1.0.4 and detected the installed Workspace Bridge.
+On macOS 27.2.1 with Node 24, all 471 source tests passed. A clean Store export built outside the checkout passed typecheck and lint. The Swift helper included arm64 and x86_64. The JavaScript and helper loaded from Raycast’s development extension directory matched the distribution build byte for byte. This check preceded Store approval.
 
-The public [signed XPI](https://github.com/chenghsj/app-hopper/releases/tag/companion-v1.0.4) matched the release settings, SHA-256, add-on ID and manifest version. With the public feed and package, automated Setup checks selected 1.0.4 for fresh installs and upgrades from 1.0.3 in both browsers. The checks stopped before browser installation confirmation.
+An isolated Search 1.0.28 profile loaded the downloaded folder and reported 1.0.0 through the native host. The companion listed all three public tabs, excluded the private tab and switched between two test URLs. In the regular profile, **Check Connection** in Raycast reported 1.0.0 and offered no update. The management menu listed Firefox, Zen and Search.
+
+With Search initially offscreen on another macOS desktop, App Hopper selected a public tab in another Search Space and brought the window onscreen. Switching back to a different tab in the original Space and then to the starting tab also succeeded. Each selection matched the expected URL and Space with Search in front.
+
+Automated checks ran the exported Setup code with a temporary home directory. A new installation downloaded the public ZIP. A simulated checksum failure left a 0.9.9 fixture in place. Retrying with the public ZIP installed 1.0.0 and prompted a reload until the reported version caught up. With the feed unavailable, Setup prepared the bundled 1.0.0 and repaired a 1.0.1 fixture without downgrading it. Both 0.9.9 and 1.0.1 were test fixtures. This was the first public Search release.
+
+Firefox and Zen Setup each offered the [signed 1.0.4 XPI](https://github.com/chenghsj/app-hopper/releases/tag/companion-v1.0.4) for simulated new installations and upgrades from 1.0.3. The public XPI matched the feed, SHA-256, add-on ID and manifest version and contained Mozilla signature files. The checks stopped before browser installation confirmation.
 
 ## Before claiming a supported environment
 
@@ -34,6 +41,14 @@ The public [signed XPI](https://github.com/chenghsj/app-hopper/releases/tag/comp
 
 <details>
 <summary>Browser versions, test scenarios and results from November and December 2026</summary>
+
+### Store update candidate (2026-12-12)
+
+On macOS 27.2.1 with Node 24, a clean export passed dependency installation, distribution build, typecheck and lint. All 433 source tests passed with four concurrent test files. The Swift helper contains arm64 and x86_64 slices.
+
+In Raycast, the distribution build listed apps and browser tabs. The action panel showed [Hide, Quit and Force Quit](images/quit-actions.jpg). The [earlier management screen](images/browser-integrations.jpg) opened Firefox and Zen setup. Firefox reported companion 1.0.3 and offered 1.0.4. Zen reported 1.0.4 and detected the installed Workspace Bridge.
+
+The public [signed XPI](https://github.com/chenghsj/app-hopper/releases/tag/companion-v1.0.4) matched the release settings, SHA-256, add-on ID and manifest version. With the public feed and package, automated Setup checks selected 1.0.4 for fresh installs and upgrades from 1.0.3 in both browsers. The checks stopped before browser installation confirmation.
 
 ### Store update candidate (2026-12-02)
 

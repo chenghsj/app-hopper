@@ -27,16 +27,19 @@ For native changes, also try the affected window or tab in Raycast. Use `npm run
 
 ## Where to make changes
 
-| Area                                       | Files                                                                            |
-| ------------------------------------------ | -------------------------------------------------------------------------------- |
-| Main command, results and navigation       | `src/app-hopper.tsx`, `src/use-application-search.ts`, `src/browser-windows.tsx` |
-| Selection and search ranking               | `src/application-selection.ts`, `src/search-results.ts`                          |
-| Window discovery, caching and focus        | `src/window-data.ts`, `src/window-focus.ts`                                      |
-| Browser discovery and tab matching         | `src/browsers/` and the matching Swift helper                                    |
-| Native helper                              | `swift/app-hopper-native/Sources/`                                               |
-| Firefox/Zen setup guidance and actions     | `src/firefox-setup.ts`, `src/firefox-integration.tsx`                            |
-| Firefox/Zen companion and workspace bridge | `companion/`                                                                     |
-| Regression tests                           | `tests/`                                                                         |
+| Area                                       | Files                                                                                     |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Main command, results and navigation       | `src/app-hopper.tsx`, `src/use-application-search.ts`, `src/browser-windows.tsx`          |
+| Selection and search ranking               | `src/application-selection.ts`, `src/search-results.ts`                                   |
+| Window discovery, caching and focus        | `src/window-data.ts`, `src/window-focus.ts`                                               |
+| Browser discovery and tab matching         | `src/browsers/` and the matching Swift helper                                             |
+| Native helper                              | `swift/app-hopper-native/Sources/`                                                        |
+| Firefox/Zen setup guidance and actions     | `src/firefox-setup.ts`, `src/firefox-integration.tsx`                                     |
+| Firefox/Zen companion and workspace bridge | `companion/`                                                                              |
+| Search setup and registration              | `src/search-setup.ts`, `src/search-integration.tsx`, `src/browsers/search-integration.ts` |
+| Search companion and release packaging     | `assets/search-companion/`, `scripts/search-companion-release.ts`                         |
+| Shared release checks and downloads        | `src/browsers/companion-release.ts`, `src/browsers/companion-download.ts`                 |
+| Regression tests                           | `tests/`                                                                                  |
 
 The main list shows cached results while fresh windows and tabs load. Only completed snapshots go into the cache. Both the main list and its tests use a combined desktop snapshot, batched fallback AX queries and full browser lists. Tests supply replies through `tests/desktop-queries.ts`.
 

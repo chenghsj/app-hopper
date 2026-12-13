@@ -5,9 +5,10 @@
 - Press **⌘K** on an app to hide, quit, or force quit it. App Hopper asks before force quitting or quitting multiple instances.
 - Refresh windows and tabs automatically when you reopen Raycast.
 - Switch to pinned tabs across Search Spaces and macOS desktops without expanding the sidebar. App Hopper keeps your selection when it can match a preview to a live tab.
-- Choose **Manage Browser Integrations → Set up Search Integration → Prepare Search Companion** to download the optional companion or use the bundled copy offline. Load the folder in Search under **Settings → Extensions**.
+- Select Search and choose **⌘K → Set up Search Integration → Prepare Search Companion** to download the optional companion or use the bundled copy offline. Load the folder in Search under **Settings → Extensions**.
 - Choose **Update Search Companion** when available, reload the extension in Search, then choose **Check Connection** in App Hopper.
-- Manage Firefox and Zen from **Manage Browser Integrations**. Updating their shared companion keeps a working local helper in place.
+- **Manage Browser Integrations** now includes Search. **Remove All Browser Integrations** clears local files for all three browsers. Use each browser’s setup screen to remove just one.
+- Updating the shared Firefox and Zen companion keeps a working local helper in place.
 - Search other Zen Spaces with the sidebar hidden using the optional **Workspace Bridge**. Installing it modifies `Zen.app` and disables the AutoConfig sandbox for all profiles using that copy of Zen.
 
 ## [Firefox and Zen companion updates] - 2026-12-02

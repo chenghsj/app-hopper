@@ -14,16 +14,16 @@ The optional companion adds URL search for background tabs in the current Space.
 2. Confirm installation in Zen. Repeat in each profile you use. Private-window access is optional.
 3. Return to Raycast, choose **Check Connection**, and refresh the tab list with **⌘R**.
 
-If the connection fails, choose **Repair Local Helper**, click the companion’s toolbar button or restart Zen, then check the connection again.
+When **Update Zen Companion** appears, choose it and confirm the update in Zen. Firefox and Zen share the same signed add-on, but each browser needs its own installation. If the connection fails, choose **Repair Local Helper**, click the companion’s toolbar button or restart Zen, then check the connection again.
 
 ## Remove Zen integration
 
 Open the Zen profiles you use. Select Zen in App Hopper and choose **⌘K → Set up Zen Integration**. Press **⌘K** again and choose what to remove.
 
 - **Remove Workspace Bridge** keeps the companion and local helper installed.
-- **Remove Zen Integration** removes the bridge, local helper and cached installers, and asks connected Zen companions to uninstall. Firefox stays unchanged.
+- **Remove Zen Integration** removes the bridge, local helper and cached installers, and asks connected Zen companions to uninstall. Firefox and Search stay unchanged.
 
-To remove both integrations, open your Firefox profiles too. From the main list, choose **⌘K → Manage Browser Integrations**, then **⌘K → Remove All Browser Integrations → Remove Both Integrations**. Removing a shared helper affects all copies of App Hopper using it.
+**Remove All Browser Integrations** also removes the Firefox helper and Search’s local files. To keep Search, remove Zen and [Firefox](firefox-integration.md#removal) separately. [Remove all three integrations](../README.md#removing-integrations)
 
 Follow the cleanup report. Remove companion 1.0.3 and copies in disconnected profiles through each profile’s `about:addons`. After removing a temporary add-on, check for a restored copy. Restart Zen if App Hopper removed a workspace bridge.
 

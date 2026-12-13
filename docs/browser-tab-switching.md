@@ -54,7 +54,7 @@ Review the shared rules first, then the browser adapters and their tests.
 
 Opening Setup or choosing **Check Connection** checks the [Search release feed](release-automation.md#release-the-search-companion). Choose **Update Search Companion** when offered. App Hopper verifies the checksum, version, file list and permissions, then replaces the files in the same folder. Reload **App Hopper for Search** in each connected profile and check the connection again. If Search still reports the old version, Setup prompts you to reload instead of downloading the same version again.
 
-After changing App Hopper builds, **Repair Search Integration** restores the local helper registration and preserves a newer companion when offline.
+If a download fails, the existing files stay in place. Choose **Check Connection** to try the release lookup again. After changing App Hopper builds, **Repair Search Integration** restores the local helper registration and preserves an intact newer companion when offline.
 
 The extension requests tab information and native messaging. It excludes private tabs, strips URL credentials and has no site permissions. Search reads `app_hopper.search.json` from Chrome’s per-user NativeMessagingHosts folder. Only the ID of this unpacked folder is registered. The helper checks that its parent is Search. Each connection uses a separate local socket.
 
@@ -68,7 +68,9 @@ When a tab belongs to a different Search Space, Search first restores that Space
 
 When Search has a single inactive window on another macOS desktop, App Hopper temporarily hides Search to skip its offscreen Space animation. It restores visibility even if the switch fails. It skips this step for hidden, minimized or full-screen windows. A window already visible on the current desktop can still show Search’s own Space transition.
 
-The Space menu layout requires a foreground window. Unmatched windows and installations without a companion continue to use native selection. **Remove Search Integration** disconnects the local bridge and removes its files. Also remove **App Hopper for Search** from **Search → Settings → Extensions**.
+The Space menu layout requires a foreground window. Unmatched windows and installations without a companion continue to use native selection.
+
+To remove Search only, select **Search** in App Hopper and choose **⌘K → Set up Search Integration → ⌘K → Remove Search Integration**. This disconnects the local bridge and removes its files for all copies of App Hopper. Firefox and Zen stay connected. Remove **App Hopper for Search** from **Search → Settings → Extensions** in each profile.
 
 ### Native discovery and fallback
 

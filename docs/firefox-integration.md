@@ -25,9 +25,9 @@ Under `~/Library/Application Support/`, Firefox reads `Mozilla/NativeMessagingHo
 
 ## Removal
 
-Open the Firefox profiles you use. Select Firefox in App Hopper and choose **⌘K → Set up Firefox Integration → ⌘K → Remove Firefox Integration**. This removes the Firefox helper and cached installers and asks connected companions to uninstall. Zen stays unchanged.
+Open the Firefox profiles you use. Select Firefox in App Hopper and choose **⌘K → Set up Firefox Integration → ⌘K → Remove Firefox Integration**. This removes the Firefox helper and cached installers and asks connected companions to uninstall. Zen and Search stay unchanged.
 
-To remove both integrations, open your Zen profiles too. From the main list, choose **⌘K → Manage Browser Integrations**, then **⌘K → Remove All Browser Integrations → Remove Both Integrations**. This also removes the Zen Workspace Bridge. Removing a shared helper affects all copies of App Hopper using it.
+**Remove All Browser Integrations** also removes the Zen Workspace Bridge and Search’s local files. To keep Search, remove Firefox and [Zen](zen-integration.md#remove-zen-integration) separately. [Remove all three integrations](../README.md#removing-integrations)
 
 Follow the cleanup report. Choose **Manage Firefox Companion** to open `about:addons`. Remove companion 1.0.3, copies in disconnected profiles, or an installed copy restored after removing a temporary add-on.
 

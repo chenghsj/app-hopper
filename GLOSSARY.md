@@ -11,7 +11,7 @@
 | Search companion            | The optional unpacked extension that supplies live public tabs in the current Search **Browser Space**.   |
 | Selected target             | The app, window or tab selected in **Application search**, independent of its position in the list.       |
 | Verified focus              | The **Companion** and macOS identify the same focused window and process across one scan.                 |
-| Companion setup             | The Firefox or Zen choices for connecting, repairing or updating the **Companion** and its local helper.  |
+| Companion setup             | The actions for connecting, updating or repairing a browser’s companion and local helper.                 |
 | Companion                   | The optional Firefox/Zen add-on that supplies live tab URLs.                                              |
 | Companion release           | A versioned XPI for Firefox and Zen or ZIP for Search, with a published URL and SHA-256 checksum.         |
 | Native helper               | The executable Raycast builds from App Hopper’s Swift sources.                                            |

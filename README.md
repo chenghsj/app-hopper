@@ -29,16 +29,24 @@ App Hopper asks for confirmation before force quitting or quitting multiple inst
 | Firefox                                            | Tabs by title. Add the optional companion to search background URLs.                                                        |
 | Zen                                                | Space names and tab titles when the sidebar and its Space buttons are visible. The optional companion adds background URLs. |
 
-For faster switching in Search, select **Search** in App Hopper and choose **⌘K → Set up Search Integration → Prepare Search Companion**. In **Search → Settings → Extensions**, choose the **companion** folder under **Load an unpacked extension**. Confirm **Add Extension**, then choose **Check Connection** in Raycast. [Search guide](docs/browser-tab-switching.md#search-browser-spaces)
+### Search
 
-To update, choose **Update Search Companion** when offered, reload the extension in Search, then choose **Check Connection**. App Hopper includes a copy for offline setup.
+1. Select **Search** in App Hopper and choose **⌘K → Set up Search Integration → Prepare Search Companion**. App Hopper verifies the download from GitHub Releases and shows the folder in Finder. Offline setup uses the bundled copy.
+2. In **Search → Settings → Extensions**, choose the **companion** folder under **Load an unpacked extension**. Confirm **Load Extension → Add Extension**, then choose **Check Connection** in Raycast.
+3. When **Update Search Companion** appears, choose it and reload the extension in each Search profile. Choose **Check Connection** again to verify the running version. [Search setup and repair](docs/browser-tab-switching.md#optional-search-companion)
 
 The optional companion switches public tabs by ID. With one button per Search Space, App Hopper can switch Spaces and select your tab before bringing the window forward. When **Select Manually in Search** appears for an internal page or blank tab, App Hopper opens the owning window and Space.
 
-For background URLs, select Firefox or Zen, press **⌘K**, and choose its setup action. Choose **Enable Firefox Integration** or **Enable Zen Integration**, confirm in the browser, then choose **Check Connection** in Raycast. [Firefox guide](docs/firefox-integration.md) · [Zen guide](docs/zen-integration.md)
+### Firefox and Zen
+
+Firefox and Zen share a Mozilla-signed add-on. Each browser has its own setup and updates independently of Search. To search background URLs, select Firefox or Zen, press **⌘K**, and choose its setup action. Choose **Enable Firefox Integration** or **Enable Zen Integration**, confirm in the browser, then choose **Check Connection** in Raycast. [Firefox guide](docs/firefox-integration.md) · [Zen guide](docs/zen-integration.md)
 
 To search other Zen Spaces with the sidebar hidden, connect the companion, then choose **Install Workspace Bridge** in **Set up Zen Integration** and restart Zen. This optional [bridge](docs/zen-integration.md#local-cross-workspace-bridge) writes two files inside `Zen.app` and **disables the AutoConfig sandbox** for all profiles using that copy of Zen. To keep the sandbox enabled, show the sidebar and its Space buttons.
 
-To manage Firefox, Zen, and Search, press **⌘K → Manage Browser Integrations** in the main list. Before uninstalling App Hopper, open the profiles you use, then choose **⌘K → Remove All Browser Integrations** on that page. This affects all copies of App Hopper sharing these integrations.
+### Removing integrations
+
+Press **⌘K → Manage Browser Integrations** in the main list. Press **⌘K** again and choose a browser’s setup action to remove just that integration.
+
+Before uninstalling App Hopper, open your Firefox and Zen profiles and choose **⌘K → Remove All Browser Integrations → Remove All Integrations** on the management screen. This removes the local helpers for all three browsers and the Zen Workspace Bridge across all copies of App Hopper. Remove **App Hopper for Search** in **Search → Settings → Extensions** and check `about:addons` in any disconnected Firefox or Zen profiles.
 
 [Compatibility](docs/compatibility.md) · [Development](docs/development.md) · [MIT license](LICENSE)
