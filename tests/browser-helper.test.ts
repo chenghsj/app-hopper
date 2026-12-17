@@ -14,7 +14,9 @@ test("browser helper preserves one native session, serializes requests, and reje
     children.forEach((child) => child.kill());
   });
   const load = createLoader({
-    "./applescript": { OSA_TIMEOUT_MS: 1000 },
+    // Real tsx children start and exit slowly while the full suite runs in parallel;
+    // a tight timeout would race the session-ended path this test asserts.
+    "./applescript": { OSA_TIMEOUT_MS: 10_000 },
     "swift:../../swift/app-hopper-native": { helperExecutablePath: async () => "/fixture/browser-helper" },
     "node:child_process": {
       spawn: () => {
