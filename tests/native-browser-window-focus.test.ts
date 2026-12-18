@@ -20,6 +20,36 @@ test("Search recovers when a tab activates but the first window raise leaves mac
   assert.equal(result.trim(), "window 10 visible true raises 2");
 });
 
+test("a browser recovers when another application keeps the foreground after the first raise", () => {
+  const result = runSwiftHarness(
+    [
+      readFixture("native-browser-window-focus.swift"),
+      focusModule,
+      `requiredActivations = 2
+      try focusWindow(targetWindow, pid: 20, windowId: 10)
+      print("window", focusedWindow?.id ?? 0, "active", activePid == 20, "raises", events.filter { $0 == "raise" }.count)`,
+    ].join("\n"),
+  );
+  assert.equal(result.trim(), "window 10 active true raises 2");
+});
+
+test("a browser fails after one retry if it never becomes the active application", () => {
+  const result = runSwiftHarness(
+    [
+      readFixture("native-browser-window-focus.swift"),
+      focusModule,
+      `requiredActivations = 3
+      do {
+        try focusWindow(targetWindow, pid: 20, windowId: 10)
+        print("unexpected success")
+      } catch {
+        print(error.localizedDescription, events.filter { $0 == "raise" }.count)
+      }`,
+    ].join("\n"),
+  );
+  assert.match(result.trim(), /did not become focused.* 2$/);
+});
+
 test("Search fails after one retry if the focused window never reaches the active desktop", () => {
   const result = runSwiftHarness(
     [

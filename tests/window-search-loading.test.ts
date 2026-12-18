@@ -229,7 +229,8 @@ test("cancelling native discovery prevents every later enrichment query from sta
   search.cancel();
   pending.resolve([native, { ...native, app: "Notes", pid: 30, "has-ax-reference": false }]);
   await loading;
-  assert.deepEqual(calls, []);
+  // Application order starts together with native discovery, before the cancellation.
+  assert.deepEqual(calls, ["order"]);
   assert.deepEqual(writes, []);
   assert.deepEqual(toasts, []);
 });
