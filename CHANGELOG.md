@@ -10,6 +10,7 @@
 - **Manage Browser Integrations** now includes Search. **Remove All Browser Integrations** clears local files for all three browsers. Use each browser’s setup screen to remove just one.
 - Updating the shared Firefox and Zen companion keeps a working local helper in place.
 - Search other Zen Spaces with the sidebar hidden using the optional **Workspace Bridge**. Installing it modifies `Zen.app` and disables the AutoConfig sandbox for all profiles using that copy of Zen.
+- Switching to a window or tab on another macOS desktop no longer fails intermittently when a different app is in front on that desktop.
 
 ## [Firefox and Zen companion updates] - 2026-12-02
 
