@@ -11,6 +11,7 @@
 - Updating the shared Firefox and Zen companion keeps a working local helper in place.
 - Search other Zen Spaces with the sidebar hidden using the optional **Workspace Bridge**. Installing it modifies `Zen.app` and disables the AutoConfig sandbox for all profiles using that copy of Zen.
 - Switching to a window or tab on another macOS desktop no longer fails intermittently when a different app is in front on that desktop.
+- Switching to an app whose window is closed, such as Finder or Spotify after closing the window, is faster.
 
 ## [Firefox and Zen companion updates] - 2026-12-02
 
