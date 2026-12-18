@@ -100,7 +100,7 @@ let repeatedTarget = Strip.target(rowTab, pages: rowPages, items: repeatedRow)
 func targets(_ savedPages: [SearchSpaces.Page], items: [Strip.Item]) -> [Strip.Target?] {
   targets(SearchSpaces.Row(tabs: savedPages), items: items)
 }
-func targets(_ row: SearchSpaces.Row, items: [Strip.Item]) -> [Strip.Target?] {
+func listedTabs(_ row: SearchSpaces.Row) -> (tabs: [SearchSpaces.Tab], live: [SearchSpaces.Page]) {
   let space = SearchSpaces.firstSpace
   var saved = SearchSpaces.Saved()
   saved.spaces = [.init(id: space, name: "Home", profile: nil)]
@@ -111,9 +111,15 @@ func targets(_ row: SearchSpaces.Row, items: [Strip.Item]) -> [Strip.Target?] {
   let window = SearchSpaces.LiveWindow(id: 1, title: "", workspace: "Home", profile: "Personal",
                                        pages: live, current: live.first)
   var handles = SearchSpaces.TabHandles()
-  return handles.snapshot([window], saved: saved, launch: "fixture")[0].tabs.map {
-    Strip.target($0, pages: live, items: items)
-  }
+  return (handles.snapshot([window], saved: saved, launch: "fixture")[0].tabs, live)
+}
+func targets(_ row: SearchSpaces.Row, items: [Strip.Item]) -> [Strip.Target?] {
+  let (tabs, live) = listedTabs(row)
+  return tabs.map { Strip.target($0, pages: live, items: items) }
+}
+func collapsedGroups(_ row: SearchSpaces.Row) -> [String?] {
+  let (tabs, live) = listedTabs(row)
+  return tabs.map { Strip.collapsedGroup(of: $0, pages: live)?.name }
 }
 // The second caption looks exactly like the first public title.
 let sameSite = [SearchSpaces.Page(title: "example.org", url: "https://example.org/course", pin: "C", listed: true),
@@ -176,7 +182,12 @@ sameCaption[1].name = heading.label
 let captionConflict = SearchSpaces.Row(tabs: sameCaption, groups: course.groups)
 precondition(targets(captionConflict, items: groupedStrip)[1] == courseTarget, "A group cannot claim the pin's alias")
 let collapsedCourse = try courseRow(collapsed: true)
-precondition(targets(collapsedCourse, items: coursePins + [heading] + lastRow)[1] == courseTarget)
+let collapsedStrip = coursePins + [heading] + lastRow
+precondition(targets(collapsedCourse, items: collapsedStrip)[1] == courseTarget)
+// The members of a collapsed group have no control. Name the group so the refusal can explain why.
+precondition(targets(collapsedCourse, items: collapsedStrip)[2...3].allSatisfy { $0 == nil })
+precondition(collapsedGroups(collapsedCourse) == [nil, nil, "Reading", "Reading", nil])
+precondition(collapsedGroups(course).allSatisfy { $0 == nil }, "An open group is not the reason for a refusal")
 precondition(targets(course, items: coursePins + [heading] + lastRow)[1] == nil)
 precondition(targets(course, items: coursePins + [item("Unknown", 0, 70, 180)] + groupMembers + lastRow)[1] == nil)
 precondition(targets(course, items: coursePins + [item("Reading", 0, 41, 180)] + groupMembers + lastRow)[1] == nil)
