@@ -113,6 +113,64 @@ test("applications without direct AX references recheck only the original window
   assert.deepEqual(ops.calls, ["ax"]);
 });
 
+test("a single owner's recheck and Accessibility query start together and both finish before reopening", async () => {
+  const closed = { ...native, "has-ax-reference": false, space: 0 };
+  const events: string[] = [];
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 10));
+  const ops = operations({
+    queryWindows: async () => {
+      events.push("recheck started");
+      await pause();
+      events.push("recheck finished");
+      return [closed];
+    },
+    queryAXWindows: async (pid: number) => {
+      assert.equal(pid, closed.pid);
+      events.push("ax started");
+      await pause();
+      await pause();
+      events.push("ax finished");
+      return [];
+    },
+    requestApplicationWindow: async () => {
+      events.push("reopen");
+    },
+  });
+  assert.equal(await activateApplication({ ...app, windows: [closed] }, ops), "focused");
+  assert.deepEqual(events.slice(0, 2).sort(), ["ax started", "recheck started"]);
+  assert.deepEqual(events.slice(2), ["recheck finished", "ax finished", "reopen"]);
+});
+
+test("several owners keep the Accessibility query after the recheck, for the surviving window's process", async () => {
+  const closed = { ...native, "has-ax-reference": false, space: 0 };
+  const events: string[] = [];
+  const ops = operations({
+    queryWindows: async () => {
+      events.push("recheck");
+      return [{ ...closed, id: 12, pid: 21 }];
+    },
+    queryAXWindows: async (pid: number) => {
+      events.push(`ax ${pid}`);
+      return [ax];
+    },
+  });
+  const windows = [closed, { ...closed, id: 12, pid: 21 }];
+  assert.equal(await activateApplication({ ...app, windows }, ops), "focused");
+  assert.deepEqual(events, ["recheck", "ax 21"]);
+});
+
+test("an Accessibility failure is ignored when the recheck finds the window gone", async () => {
+  const closed = { ...native, "has-ax-reference": false, space: 0 };
+  const ops = operations({
+    queryWindows: async () => [],
+    queryAXWindows: async () => {
+      throw new Error("Permission denied");
+    },
+  });
+  assert.equal(await activateApplication({ ...app, windows: [closed] }, ops), "missing");
+  assert.deepEqual(ops.calls, []);
+});
+
 test("a reused window ID from another process is treated as missing", async () => {
   const ops = operations({
     queryWindows: async () => [{ ...native, pid: 99 }],
