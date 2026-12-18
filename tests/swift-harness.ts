@@ -30,19 +30,18 @@ function swiftFunction(source: string, name: string) {
   return nextDeclaration < 0 ? source.slice(start) : source.slice(start, start + 1 + nextDeclaration);
 }
 
+// System modules are identical for every harness; rebuilding them per test dominates the suite's run time.
+const moduleCachePath = path.join(os.tmpdir(), "app-hopper-swift-module-cache");
+
 function runSwiftHarness(source: string, additionalSources: string[] = []) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "app-hopper-swift-test-"));
   try {
     const main = path.join(dir, "main.swift");
     const binary = path.join(dir, "test");
     fs.writeFileSync(main, source);
-    execFileSync(
-      "/usr/bin/swiftc",
-      ["-module-cache-path", path.join(dir, "cache"), main, ...additionalSources, "-o", binary],
-      {
-        timeout: 30000,
-      },
-    );
+    execFileSync("/usr/bin/swiftc", ["-module-cache-path", moduleCachePath, main, ...additionalSources, "-o", binary], {
+      timeout: 30000,
+    });
     return execFileSync(binary, [], { timeout: 5000, encoding: "utf8" });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
