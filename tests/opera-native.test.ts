@@ -21,6 +21,7 @@ test("Opera list and focus reach its deep tab strip and preserve the exact tab a
       "import Foundation",
       types,
       "private let tabReferences = TabReferenceStore()",
+      swiftFunction(readAsset("browser-accessibility.swift"), "resolveBrowserFocusTarget"),
       ...functions.map((name) => swiftFunction(source, name).split("\nprivate let tabReferences")[0]),
       `try handleList(args: ["Opera", "[{\\"id\\":10,\\"pid\\":20,\\"space\\":2,\\"title\\":\\"Same\\"}]"])
     let target = tabReferences.register(windowId: 10, element: operaTabs[1], fallbackIndex: 1)
