@@ -49,7 +49,7 @@
     "fix-lint": "ray lint --fix",
     "lint": "ray lint",
     "prepublishOnly": "echo \"\\n\\nIt seems like you are trying to publish the Raycast extension to npm.\\n\\nIf you did intend to publish it to npm, remove the \\`prepublishOnly\\` script and rerun \\`npm publish\\` again.\\nIf you wanted to publish it to the Raycast Store instead, use \\`npm run publish\\` instead.\\n\\n\" && exit 1",
-    "publish": "npm run prepare:store && cd dist/store && npx @raycast/api@latest publish",
+    "publish": "npm run prepare:store && node --import tsx scripts/submit-store.ts",
     "prepare:store": "npm run verify:store && node --import tsx scripts/prepare-store.ts",
     "verify:store": "node --import tsx scripts/verify-store.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.tooling.json && tsc --noEmit -p tsconfig.companion.json && tsc --noEmit -p tsconfig.privileged.json",
