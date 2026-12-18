@@ -10,6 +10,7 @@ test("Vivaldi reads and focuses tabs inside its browser UI without collecting pa
       "import Foundation",
       types,
       "private let tabReferences = TabReferenceStore()",
+      swiftFunction(readAsset("browser-accessibility.swift"), "resolveBrowserFocusTarget"),
       ...[
         "chromiumBrowserPolicy",
         "collectChromiumTabs",

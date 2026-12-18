@@ -25,6 +25,7 @@ for (const engine of ["chromium", "webkit", "firefox"]) {
       "import Foundation",
       types,
       "private let tabReferences = TabReferenceStore()",
+      swiftFunction(readAsset("browser-accessibility.swift"), "resolveBrowserFocusTarget"),
       ...functions.map((name) => swiftFunction(source, name).split("\nprivate let tabReferences")[0]),
       readFixture("tab-identity-scenarios.swift"),
       engine === "webkit" ? "assertNonBrowserDialogIsExcluded(); assertWebKitURLsFollowTabs()" : "",
