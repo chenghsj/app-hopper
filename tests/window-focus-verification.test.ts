@@ -61,13 +61,16 @@ typealias CGWindowID = UInt32
 typealias AXUIElement = Int
 let kAXFocusedWindowAttribute = "focused"
 let kAXMinimizedAttribute = "minimized"
-struct Application { var processIdentifier: Int32; var bundleIdentifier: String? }
+var frontmostPid: Int32? = 20
+var frontmostBundle: String?
+struct NSRunningApplication {
+  let processIdentifier: Int32
+  var isActive: Bool { frontmostPid == processIdentifier }
+  var bundleIdentifier: String? { frontmostBundle }
+  init?(processIdentifier: Int32) { self.processIdentifier = processIdentifier }
+}
 var activeDesktop = false
 func isWindowOnActiveDesktop(_ id: CGWindowID) -> Bool { activeDesktop && id == 10 }
-class NSWorkspace {
-  static let shared = NSWorkspace()
-  var frontmostApplication: Application? = Application(processIdentifier: 20)
-}
 var focusedWindow: AXUIElement? = 10
 var minimized = false
 func AXUIElementCreateApplication(_ pid: Int32) -> AXUIElement { Int(pid) }
@@ -80,13 +83,13 @@ ${swiftFunction(source, "verifyFocusedWindow")}
 precondition(isFocusedWindow(pid: 20, windowId: 10))
 precondition(!isFocusedWindow(pid: 21, windowId: 10))
 precondition(!isFocusedWindow(pid: 20, windowId: 11))
-NSWorkspace.shared.frontmostApplication?.bundleIdentifier = "com.officecommun.search"
+frontmostBundle = "com.officecommun.search"
 precondition(!isFocusedWindow(pid: 20, windowId: 10), "Search can have AX focus on another desktop")
 activeDesktop = true
 precondition(isFocusedWindow(pid: 20, windowId: 10))
-NSWorkspace.shared.frontmostApplication = nil
+frontmostPid = nil
 precondition(!isFocusedWindow(pid: 20, windowId: 10))
-NSWorkspace.shared.frontmostApplication = Application(processIdentifier: 20)
+frontmostPid = 20
 focusedWindow = nil
 precondition(!isFocusedWindow(pid: 20, windowId: 10))
 focusedWindow = 10

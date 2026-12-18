@@ -18,6 +18,8 @@ var raiseSucceeds = true
 var search = false
 var onActiveDesktop = true
 var requiredRaises = 1
+var requiredActivations = 1
+var activePid: Int32?
 func isWindowOnActiveDesktop(_ id: CGWindowID) -> Bool {
   precondition(id == targetWindow.id)
   return onActiveDesktop
@@ -49,19 +51,19 @@ struct NSRunningApplication {
   var bundleIdentifier: String? { search ? "com.officecommun.search" : "test.browser" }
   init?(processIdentifier: Int32) { self.processIdentifier = processIdentifier }
   func unhide() { events.append("unhide") }
+  var isActive: Bool { activePid == processIdentifier }
   func activate() {
     events.append("activate")
     focusedWindow = Element(11)
-    // Frontmost application changes are delivered through the main run loop.
-    RunLoop.current.perform { NSWorkspace.shared.frontmostApplication = self }
+    // Another application can keep the foreground until a later activation.
+    guard events.filter({ $0 == "activate" }).count >= requiredActivations else { return }
+    let pid = processIdentifier
+    // Activation completes asynchronously.
+    RunLoop.current.perform { activePid = pid }
   }
   func activate(options: ActivationOptions) { activate() }
   struct ActivationOptions: OptionSet {
     let rawValue: Int
     static let activateIgnoringOtherApps = ActivationOptions(rawValue: 1)
   }
-}
-class NSWorkspace {
-  static let shared = NSWorkspace()
-  var frontmostApplication: NSRunningApplication?
 }
