@@ -71,33 +71,77 @@ test("desktop scans and Accessibility batches reuse one helper process, and a he
   assert.equal(children.length, 1, "A failed request must not restart the helper and lose its connections");
 });
 
-test("a cancelled scan is read to its end before the next request, and cancelled requests still waiting are never sent", async () => {
+test("cancelling a running scan ends its process, and the request waiting behind it goes to a new one at once", async () => {
   const { children, load } = fixture();
   const { runDesktopSession } = load("src/helpers/desktop-session.ts");
-  const started = new AbortController();
-  const waiting = new AbortController();
-  const cancelledScan = runDesktopSession(["desktop"], started.signal);
+  const previousLoad = new AbortController();
+  const cancelledScan = runDesktopSession(["desktop"], previousLoad.signal);
   await tick();
-  const cancelledBatch = runDesktopSession(["ax-windows", "20"], waiting.signal);
+  const cancelledBatch = runDesktopSession(["ax-windows", "20"], previousLoad.signal);
   const refresh = runDesktopSession(["desktop"]);
   await tick();
-  started.abort();
-  waiting.abort();
+  assert.deepEqual(children[0].requests, [["desktop"]], "The helper answers one request at a time");
+
+  previousLoad.abort();
   await Promise.all([
     assert.rejects(cancelledScan, { name: "AbortError" }),
     assert.rejects(cancelledBatch, { name: "AbortError" }),
   ]);
   await tick();
-  assert.deepEqual(children[0].requests, [["desktop"]], "The helper answers one request at a time");
+  assert.equal(
+    children[0].killed,
+    true,
+    "The helper cannot abandon a scan, so a slow one must not hold up the refresh",
+  );
+  assert.equal(children.length, 2, "The cancelled batch must not start a process of its own");
+  assert.deepEqual(children[1].requests, [["desktop"]], "The cancelled batch is never sent");
 
+  // The replaced process can still write and exit. Neither belongs to the new one.
   children[0].reply({ windows: ["stale"], applications: [] });
+  children[0].emit("exit");
   await tick();
-  assert.deepEqual(children[0].requests, [["desktop"], ["desktop"]]);
-  children[0].reply({ windows: ["fresh"], applications: [] });
+  children[1].reply({ windows: ["fresh"], applications: [] });
   assert.deepEqual(JSON.parse(await refresh).windows, ["fresh"], "A refresh must not receive the cancelled scan");
-  assert.equal(children.length, 1, "Cancelling must not discard the helper's connections");
-  await assert.rejects(runDesktopSession(["desktop"], started.signal), { name: "AbortError" });
-  assert.equal(children[0].requests.length, 2);
+
+  const batch = runDesktopSession(["ax-windows", "20"]);
+  await tick();
+  children[1].reply({ 20: null });
+  assert.deepEqual(JSON.parse(await batch), { 20: null });
+  assert.equal(children.length, 2, "The new process is kept for later requests");
+  await assert.rejects(runDesktopSession(["desktop"], previousLoad.signal), { name: "AbortError" });
+  assert.equal(children[1].requests.length, 2);
+});
+
+test("cancelling a waiting request leaves the running scan alone, and a cancelled scan with nothing waiting starts no process", async () => {
+  const { children, load } = fixture();
+  const { runDesktopSession } = load("src/helpers/desktop-session.ts");
+  const waiting = new AbortController();
+  const scan = runDesktopSession(["desktop"]);
+  await tick();
+  const cancelledBatch = runDesktopSession(["ax-windows", "20"], waiting.signal);
+  await tick();
+  waiting.abort();
+  await assert.rejects(cancelledBatch, { name: "AbortError" });
+  children[0].reply(empty);
+  assert.deepEqual(JSON.parse(await scan), empty);
+  await tick();
+  assert.equal(children[0].killed, undefined, "Only a request that is running costs the helper its connections");
+  assert.deepEqual(children[0].requests, [["desktop"]]);
+
+  const closing = new AbortController();
+  const abandoned = runDesktopSession(["desktop"], closing.signal);
+  await tick();
+  closing.abort();
+  await assert.rejects(abandoned, { name: "AbortError" });
+  await tick();
+  assert.equal(children[0].killed, true);
+  assert.equal(children.length, 1, "A command that is closing must not start another helper");
+
+  const later = runDesktopSession(["desktop"]);
+  await tick();
+  assert.equal(children.length, 2);
+  children[1].reply(empty);
+  assert.deepEqual(JSON.parse(await later), empty);
 });
 
 test("a stopped, silent or misbehaving helper fails its requests and the next scan starts a new process", async () => {
