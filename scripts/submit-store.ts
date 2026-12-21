@@ -5,6 +5,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import {
   fetchPushedBranch,
+  findOpenPullRequest,
   latestChangelogTitle,
   prepareStoreClone,
   stageStoreSubmission,
@@ -62,11 +63,7 @@ if (!values.push) {
   console.log(`and open a draft pull request against ${storeUpstream}.`);
 } else {
   execFileSync("git", ["push", forkURL, `${branch}:${branch}`], { cwd: clone, stdio: "inherit" });
-  const open = execFileSync(
-    "gh",
-    ["pr", "list", "--repo", "raycast/extensions", "--head", `${owner}:${branch}`, "--json", "url", "--jq", ".[0].url"],
-    { encoding: "utf8" },
-  ).trim();
+  const open = findOpenPullRequest(owner, branch);
   if (open) {
     console.log(`\nUpdated the open pull request: ${open}`);
   } else {

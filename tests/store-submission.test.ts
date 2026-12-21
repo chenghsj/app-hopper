@@ -4,7 +4,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fetchPushedBranch, latestChangelogTitle, stageStoreSubmission } from "../scripts/store-submission.ts";
+import {
+  fetchPushedBranch,
+  findOpenPullRequest,
+  latestChangelogTitle,
+  stageStoreSubmission,
+} from "../scripts/store-submission.ts";
 
 const identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"];
 
@@ -128,6 +133,25 @@ test("a branch already pushed for review is built on, keeping reviewers' commits
     "Review suggestion",
     "Update Hopper",
   ]);
+});
+
+test("the open pull request is looked up by the fork's owner and branch, and none is reported when the branch has none", () => {
+  const queries: string[][] = [];
+  const answering = (reply: string) => (args: string[]) => {
+    queries.push(args);
+    return reply;
+  };
+  const url = "https://github.com/raycast/extensions/pull/7";
+
+  assert.equal(findOpenPullRequest("someone", "hopper-update", answering(`${url}\n`)), url);
+  assert.equal(findOpenPullRequest("someone", "hopper-update", answering("")), undefined, "A new one must be opened");
+  assert.equal(findOpenPullRequest("someone", "hopper-update", answering("\n")), undefined);
+
+  // `gh pr list --head owner:branch` finds nothing, which made a second push try to open the pull request again.
+  const [query] = queries;
+  assert.deepEqual(query.slice(0, 4), ["api", "--method", "GET", "repos/raycast/extensions/pulls"]);
+  assert.ok(query.includes("head=someone:hopper-update"), "A branch name alone can match another fork's pull request");
+  assert.ok(query.includes("state=open"));
 });
 
 test("unsafe targets are refused before the checkout is touched", (t) => {
