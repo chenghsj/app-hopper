@@ -22,6 +22,7 @@ npm test
 | `runtime-status`                                  | Check whether Raycast has Accessibility permission.                                      |
 | `MacOSWindowsHelper`                              | Find and focus windows. An optional app name and bundle path limit discovery to one app. |
 | `ChromiumHelper`, `WebKitHelper`, `FirefoxHelper` | List and select tabs through each browser’s Accessibility controls.                      |
+| `macos-session`                                   | Answer desktop scans and Accessibility batches from one process that stays connected.    |
 | `macos-application`                               | Validate running instances before hiding or quitting them.                               |
 | `macos-visibility`                                | Notify mounted views when the Raycast panel reopens.                                     |
 | `SearchBrowserHelper`                             | Match live Search windows to saved Spaces and activate the selected tab.                 |
@@ -29,6 +30,8 @@ npm test
 | `FirefoxBridge`                                   | Serve Firefox, Zen and Search companion sessions over separate local sockets.             |
 
 The `macos-visibility` observer is shared by mounted views. If it stops unexpectedly, App Hopper retries after 250 ms, 1 second and 4 seconds. A new panel event resets the retry count. Closing the last view cancels pending retries.
+
+The desktop session answers `desktop` and `ax-windows` requests as JSON lines, one at a time. A new process spends about 20 ms reaching each app through Accessibility, so the session stays running while the command is loaded and later scans reuse its connections. It answers from the main queue, which keeps its list of running apps current between requests. A cancelled request still has its reply read and discarded. A timeout, an unexpected reply or an exit ends the session, and the next scan starts a new one. The process answers the requests it has already read and exits when its input closes, so piping one request to it from a shell runs a single scan.
 
 Native browser sessions use one process per browser and exchange JSON lines. Tab references expire when the process ends. Firefox, Zen and Search start native messaging hosts through per-user launchers and exchange length-prefixed messages. [Tab identity and focus rules](browser-tab-switching.md)
 

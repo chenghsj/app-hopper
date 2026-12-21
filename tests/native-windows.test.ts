@@ -64,7 +64,7 @@ test("slow AX scans fail per PID and preserve responsive windows within the shar
       source.slice(source.indexOf("struct AXFallbackWindowOutput"), source.indexOf("func copyAttr")),
       swiftFunction(source, "readProcessAXWindows"),
       swiftFunction(source, "handleAXWindows"),
-      `try handleAXWindows(args: ["30", "20"] + (31...50).map(String.init))
+      `print(String(decoding: try handleAXWindows(args: ["30", "20"] + (31...50).map(String.init)), as: UTF8.self))
       print(fixtureTime)`,
     ]
       .join("\n")

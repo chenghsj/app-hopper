@@ -16,6 +16,26 @@ test("native package failures preserve plain stderr without appending RPC output
   assert.equal(result.stderr, "Unknown native helper\n");
 });
 
+test("the built desktop session answers every request it has read with one line, then exits when its input closes", () => {
+  const binary = path.resolve("assets/compiled_raycast_swift/app-hopper-native");
+  const result = childProcess.spawnSync(binary, ["runHelper", JSON.stringify("macos-session"), "[]"], {
+    encoding: "utf8",
+    input: '["unknown"]\nnot json\n["desktop"]\n',
+    timeout: 20_000,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  const [unknown, malformed, desktop, rest] = result.stdout.split("\n");
+  assert.deepEqual(JSON.parse(unknown), { error: "Unknown command", code: 1 });
+  assert.equal(typeof JSON.parse(malformed).error, "string", "A malformed request must not end the session");
+  const snapshot = JSON.parse(desktop);
+  assert(
+    Array.isArray(snapshot.windows) && Array.isArray(snapshot.applications),
+    "A failure must not stop later scans",
+  );
+  assert.equal(rest, "", "The RPC entry point must not append its own return value");
+});
+
 test("Store-built native package starts with an empty support directory and compiler commands disabled", async (t) => {
   const binary = path.resolve("assets/compiled_raycast_swift/app-hopper-native");
   const supportPath = await fs.mkdtemp(path.join(os.tmpdir(), "app-hopper-clean-support-"));
