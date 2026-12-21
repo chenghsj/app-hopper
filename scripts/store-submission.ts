@@ -64,6 +64,30 @@ export function fetchPushedBranch(clone: string, remote: string, branch: string)
   return git(clone, ["rev-parse", "FETCH_HEAD"]).trim();
 }
 
+/**
+ * URL of the open pull request from `owner`'s `branch`, if there is one.
+ * `gh pr list --head` takes a branch name only and finds nothing for `owner:branch`. This filter takes both.
+ */
+export function findOpenPullRequest(
+  owner: string,
+  branch: string,
+  gh: (args: string[]) => string = (args) => execFileSync("gh", args, { encoding: "utf8" }),
+): string | undefined {
+  const urls = gh([
+    "api",
+    "--method",
+    "GET",
+    "repos/raycast/extensions/pulls",
+    "-f",
+    `head=${owner}:${branch}`,
+    "-f",
+    "state=open",
+    "--jq",
+    ".[].html_url",
+  ]);
+  return urls.split("\n").find(Boolean);
+}
+
 export function prepareStoreClone(clone: string, extension: string, upstream = storeUpstream): void {
   if (!/^[\w.-]+$/.test(extension)) throw new Error(`Invalid extension folder: ${extension}`);
   prepareClone(clone, extension, upstream);
