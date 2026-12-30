@@ -14,6 +14,8 @@ Submit a Store update for every companion update. Setup uses only the bundled Se
 
 Pushes to `main` and pull requests run the build, typecheck, lint, tests, and Store source checks on macOS with Node 24. CI saves the unsigned companion ZIP and reviewer source ZIP for seven days.
 
+CI skips changes that touch only Markdown files, `assets/*.png` or `metadata/`. Run `npm run lint` and `npm run verify:store` locally for those, or start CI by hand from the Actions tab.
+
 ## Configure signing
 
 In GitHub **Settings → Secrets and variables → Actions**, set `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` for the Mozilla account that owns `app-hopper-firefox@chenghsj`.

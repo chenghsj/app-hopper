@@ -1,8 +1,11 @@
 name: CI
 on:
+  # Skip the macOS build when a change touches only documentation and images.
   push:
     branches: [main]
+    paths-ignore: ["**/*.md", "assets/*.png", "metadata/**"]
   pull_request:
+    paths-ignore: ["**/*.md", "assets/*.png", "metadata/**"]
   workflow_dispatch:
 permissions:
   contents: read
