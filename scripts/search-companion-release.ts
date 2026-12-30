@@ -1,18 +1,17 @@
+import {
+  downloadSearchCompanion,
+  readSearchArchive,
+  validateSearchRelease,
+  searchReleaseLocation,
+} from "./search-companion-archive";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFile, mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { isNewerCompanion, searchReleaseLocation } from "../src/browsers/companion-release";
-import {
-  bundledSearchCompanion,
-  downloadSearchCompanion,
-  readSearchArchive,
-  searchCompanionFiles,
-  validateSearchRelease,
-  type SearchCompanion,
-} from "../src/browsers/search-companion";
+import { isNewerCompanion } from "../src/browsers/companion-release";
+import { bundledSearchCompanion, searchCompanionFiles, type SearchCompanion } from "../src/browsers/search-companion";
 
 const directory = "dist/search-companion";
 const config = "search-companion-integration.json";

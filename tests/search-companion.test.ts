@@ -5,12 +5,8 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { searchReleaseLocation, type SearchCompanionRelease } from "../src/browsers/companion-release";
-import {
-  bundledSearchCompanion,
-  downloadSearchCompanion,
-  getSearchCompanionRelease,
-} from "../src/browsers/search-companion";
+import { searchReleaseLocation, downloadSearchCompanion } from "../scripts/search-companion-archive";
+import { bundledSearchCompanion } from "../src/browsers/search-companion";
 import { searchSetup, type SearchSetupStatus } from "../src/search-setup";
 import createLoader from "./load-ts.ts";
 import { renderer, findAll } from "./render-ui.ts";
@@ -40,38 +36,6 @@ async function fixture(t: test.TestContext, version = "1.0.4", changes = {}, ext
   };
   return { release, bytes };
 }
-
-test("Search accepts official compatible releases including the bundled version, and falls back offline", async (t) => {
-  const { release } = await fixture(t);
-  const check = (companion: unknown) =>
-    getSearchCompanionRelease("1.0.3", async (url, options) => {
-      assert.equal(
-        url,
-        "https://raw.githubusercontent.com/chenghsj/app-hopper/main/assets/search-companion-integration.json",
-      );
-      assert.equal(options?.redirect, "error");
-      return Response.json({ companion });
-    });
-  const candidate = (version: string) => ({ ...release, version, zipUrl: searchReleaseLocation(version).zipUrl });
-  assert.deepEqual(await check(release), release);
-  assert.deepEqual(await check(candidate("1.0.3")), candidate("1.0.3"));
-  for (const value of [
-    null,
-    candidate("1.0.2"),
-    candidate("2.0.0"),
-    { ...release, sha256: "bad" },
-    { ...release, version: "1.0.5" },
-    { ...release, zipUrl: "https://example.org/companion.zip" },
-  ]) {
-    assert.equal(await check(value), undefined);
-  }
-  assert.equal(
-    await getSearchCompanionRelease("1.0.3", async () => {
-      throw new Error("offline");
-    }),
-    undefined,
-  );
-});
 
 test("Search verifies ZIP contents, scope, version and digest before accepting any files", async (t) => {
   const { release, bytes } = await fixture(t);
@@ -142,22 +106,24 @@ test("Search reads distinct running versions and ignores failed profiles", async
   assert.deepEqual(await bridge.getSearchCompanionVersions(), ["1.0.3", "1.0.4"]);
 });
 
-test("Search setup installs and upgrades the verified ZIP in place, then waits for a browser reload", async (t) => {
+test("Search setup installs and upgrades the bundle in place, then waits for a browser reload", async (t) => {
   const home = await temporary(t);
   const assetsPath = path.join(home, "assets");
   await cp("assets/search-companion", path.join(assetsPath, "search-companion"), { recursive: true });
   const source = await bundledSearchCompanion("assets");
-  await writeFile(
-    path.join(assetsPath, "search-companion/manifest.json"),
-    JSON.stringify({ ...JSON.parse(source.files["manifest.json"]), version: "1.0.0" }),
-  );
-  let archive = await fixture(t, "1.0.1");
-  let offline = false;
-  let damaged = false;
+  const setBundle = (version: string) =>
+    writeFile(
+      path.join(assetsPath, "search-companion/manifest.json"),
+      JSON.stringify({ ...JSON.parse(source.files["manifest.json"]), version }),
+    );
+  await setBundle("1.0.1");
+  const network = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Unexpected network request");
+  });
   let versions: string[] = [];
   const failures: Error[] = [];
   const shown: string[] = [];
-  const downloads: string[] = [];
+
   let load!: () => Promise<SearchSetupStatus>;
   let data: SearchSetupStatus | undefined;
   let loading = false;
@@ -175,18 +141,6 @@ test("Search setup installs and upgrades the verified ZIP in place, then waits f
         showFailureToast: async (error) => failures.push(error),
       },
       "./browsers/search-bridge": { getSearchCompanionVersions: async () => versions },
-      "./browsers/search-companion": {
-        bundledSearchCompanion,
-        getSearchCompanionRelease: (version) =>
-          getSearchCompanionRelease(version, async () =>
-            offline ? Response.error() : Response.json({ companion: archive.release }),
-          ),
-        downloadSearchCompanion: (release: SearchCompanionRelease) =>
-          downloadSearchCompanion(release, async (url) => {
-            downloads.push(String(url));
-            return new Response(damaged ? "corrupt" : archive.bytes);
-          }),
-      },
     },
     "src/search-integration.tsx",
   );
@@ -197,10 +151,10 @@ test("Search setup installs and upgrades the verified ZIP in place, then waits f
   };
   view.render();
   await refresh();
-  assert(action("Use Bundled Search Companion"));
-  assert.equal(downloads.length, 0);
+  assert.equal(action("Use Bundled Search Companion"), undefined);
+
   await action("Prepare Search Companion")();
-  assert.deepEqual(downloads, [archive.release.zipUrl]);
+
   assert.equal(shown.length, 1);
   const folder = shown[0];
   const registration = path.join(
@@ -211,16 +165,12 @@ test("Search setup installs and upgrades the verified ZIP in place, then waits f
   const installed = await readFile(registration, "utf8");
   assert.equal(JSON.parse(await readFile(manifest, "utf8")).version, "1.0.1");
   versions = ["1.0.1"];
-  archive = await fixture(t, "1.0.2");
+  await setBundle("1.0.2");
   assert.match(await refresh(), /1.0.2 is available/);
   loading = true;
   assert.equal(action("Update Search Companion"), undefined);
   loading = false;
-  damaged = true;
-  await action("Update Search Companion")();
-  assert.match(failures[0].message, /checksum/);
-  assert.equal(JSON.parse(await readFile(manifest, "utf8")).version, "1.0.1");
-  damaged = false;
+
   await action("Update Search Companion")();
   assert.match(await refresh(), /1.0.2 is installed. Reload/);
   assert.equal(action("Update Search Companion"), undefined);
@@ -229,10 +179,10 @@ test("Search setup installs and upgrades the verified ZIP in place, then waits f
   await rm(path.join(folder, "background.js"));
   await refresh();
   await action("Repair Search Integration")();
-  assert.equal(await readFile(path.join(folder, "background.js"), "utf8"), "// verified test companion");
+  assert.equal(await readFile(path.join(folder, "background.js"), "utf8"), source.files["background.js"]);
   versions = ["1.0.2"];
   assert.doesNotMatch(await refresh(), /Reload/);
-  offline = true;
+  await setBundle("1.0.1");
   versions = [];
   await refresh();
   assert.equal(action("Update Search Companion"), undefined);
@@ -240,8 +190,8 @@ test("Search setup installs and upgrades the verified ZIP in place, then waits f
   await action("Repair Search Integration")();
   assert.equal(await readFile(registration, "utf8"), installed);
   assert.equal(JSON.parse(await readFile(manifest, "utf8")).version, "1.0.2");
-  assert.equal(downloads.length, 4);
-  assert.equal(failures.length, 1);
+  assert.equal(network.mock.callCount(), 0);
+  assert.equal(failures.length, 0);
 });
 
 test("offline Search setup offers the bundle without downgrading an installed or running version", async () => {

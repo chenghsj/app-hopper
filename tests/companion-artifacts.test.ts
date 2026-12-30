@@ -8,6 +8,8 @@ import path from "node:path";
 import { pinCompanionRelease, prepareCompanionRelease } from "../scripts/companion-release-artifacts";
 import { companionReleasePlan } from "../scripts/companion-release-plan";
 
+const assetUrl = "https://api.github.com/repos/chenghsj/app-hopper/releases/assets/12345";
+
 function fixture(
   t: TestContext,
   changes: {
@@ -58,10 +60,13 @@ test("CI preparation and manual pinning describe the same signed archive and che
   const f = fixture(t);
   prepareCompanionRelease(f.root, f.plan, false);
   assert.equal(readFileSync(f.pin, "utf8"), f.original);
-  const artifact = pinCompanionRelease(f.root, f.file, f.plan.url);
+  const artifact = pinCompanionRelease(f.root, f.file, assetUrl);
   assert.equal(
     readFileSync(f.pin, "utf8"),
-    readFileSync(path.join(f.root, "dist/companion/release/companion-integration.json"), "utf8"),
+    readFileSync(path.join(f.root, "dist/companion/release/companion-integration.json"), "utf8").replace(
+      f.plan.url,
+      assetUrl,
+    ),
   );
   assert.equal(artifact.sha256, createHash("sha256").update(readFileSync(f.file)).digest("hex"));
   assert.match(
@@ -79,7 +84,7 @@ for (const [reason, changes] of [
   test(`both release paths reject ${reason} before changing the pin or preparing outputs`, (t) => {
     const f = fixture(t, changes);
     assert.throws(() => prepareCompanionRelease(f.root, f.plan, true));
-    assert.throws(() => pinCompanionRelease(f.root, f.file, f.plan.url));
+    assert.throws(() => pinCompanionRelease(f.root, f.file, assetUrl));
     assert.equal(readFileSync(f.pin, "utf8"), f.original);
     assert.equal(existsSync(path.join(f.root, "dist/companion/release")), false);
   });
@@ -95,7 +100,7 @@ for (const [reason, changes, error] of [
     assert.throws(() => prepareCompanionRelease(f.root, f.plan, true), error);
     assert.equal(readFileSync(f.pin, "utf8"), f.original);
     assert.equal(existsSync(path.join(f.root, "dist/companion/release")), false);
-    assert.equal(pinCompanionRelease(f.root, f.file, f.plan.url).version, "1.0.2");
+    assert.equal(pinCompanionRelease(f.root, f.file, assetUrl).version, "1.0.2");
   });
 }
 
@@ -109,15 +114,16 @@ test("missing reviewer source or ambiguous signed packages leave the old pin and
   assert.equal(readFileSync(f.pin, "utf8"), f.original);
 });
 
-test("manual pins reject non-direct HTTPS locations before changing configuration", (t) => {
+test("manual pins reject mutable download locations before changing configuration", (t) => {
   const f = fixture(t);
   for (const url of [
+    f.plan.url,
     "http://example.com/file.xpi",
     "https://user:secret@example.com/file.xpi",
     "https://example.com/file.xpi#fragment",
     "https://example.com/not-xpi",
   ]) {
-    assert.throws(() => pinCompanionRelease(f.root, f.file, url), /direct HTTPS/);
+    assert.throws(() => pinCompanionRelease(f.root, f.file, url), /asset API URL/);
   }
   assert.equal(readFileSync(f.pin, "utf8"), f.original);
 });

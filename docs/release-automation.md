@@ -8,7 +8,7 @@ Firefox and Zen share one Mozilla-signed add-on. Search uses an independent [ZIP
 | Firefox and Zen browser extension         | `companion-v<VERSION>` signed XPI | [Firefox and Zen feed](../assets/companion-integration.json) |
 | Raycast command, Setup UI or Swift helper | Raycast Store review              | [Store checklist](development.md#raycast-distribution)       |
 
-Setup reads the feed for the selected browser. Both companions can use the same version number. A release for one leaves the other feed unchanged. Run publishing workflows one at a time because both push to `main`. Wait for the first feed commit and start the next workflow from the updated branch.
+Submit a Store update for every companion update. Setup uses only the bundled Search files and the bundled Firefox and Zen pin. The release workflows update the source repository. Run them sequentially from the latest main branch.
 
 ## CI
 
@@ -32,15 +32,15 @@ In GitHub **Settings → Secrets and variables → Actions**, set `WEB_EXT_API_K
 
 Signing submits the add-on and matching reviewer source to Mozilla. **A sign-only run uses that version number.** Save the returned XPI to publish the same version later.
 
-A full release publishes the signed XPI, reviewer source ZIP and `SHA256SUMS` under `companion-v<VERSION>`. The workflow verifies the public download, then commits its URL, version and checksum to `assets/companion-integration.json` on `main`. Firefox and Zen Setup read that file when opened or refreshed. They accept newer releases in the bundled major version and use the bundled release if the feed is unavailable or incompatible. Keep companion changes backward compatible within a major version.
+A full release publishes the signed XPI, reviewer source ZIP and `SHA256SUMS` under `companion-v<VERSION>`. The workflow downloads the XPI by GitHub asset ID and verifies the signed artifact checksum before committing the asset API URL, version and SHA-256 to `assets/companion-integration.json`. Include that pin in the Store PR.
 
 ## Release the Search companion
 
 1. For an update, bump `version` in `assets/search-companion/manifest.json`. Keep the native messaging protocol and permissions compatible within the major version.
 2. Run `npm run package:search-companion` to check the ZIP, SHA-256 and candidate feed entry in `dist/search-companion/`. This leaves the published configuration unchanged.
 3. Once the changes reach `main` and CI passes, run **Actions → Release Search companion** on `main`. The default dry run builds and tests the archive only. Disable the dry run to publish `search-companion-v<VERSION>` with the ZIP and `SHA256SUMS`.
-4. The workflow downloads the public ZIP without credentials and compares the verified files to source before updating `assets/search-companion-integration.json` on `main`. Setup uses the bundled copy when the feed is missing, invalid or incompatible.
-5. Verify a fresh **Prepare Search Companion** and an **Update Search Companion** from an older version. Reload in Search and check that the connected version matches. With the feed offline, verify that a new setup can use the bundled copy and that repairing an existing installation preserves a newer download.
+4. The workflow downloads the public ZIP without credentials and compares the verified files to source before updating `assets/search-companion-integration.json` on `main`. Include the unpacked files in the Store PR.
+5. Verify a fresh **Prepare Search Companion** and an **Update Search Companion** from an older version. Reload in Search and check that the connected version matches. Verify offline setup and repair with a newer installation.
 
 If publication succeeds but the feed update fails, restore the matching workflow artifact under `dist/search-companion/` on the same source revision. Run `node --import tsx scripts/search-companion-release.ts verify-download` to recheck the public ZIP and regenerate the feed entry before committing it. Never replace the bytes at an existing release URL.
 
@@ -84,7 +84,7 @@ For later compatible Search-only updates, follow [Release the Search companion](
 
 1. Compare the companion source version with the published signed XPI and the official download settings. If the Store change depends on a newer companion, finish its Mozilla signing and GitHub release first.
 2. Download the public XPI without credentials. Check its add-on ID, version and SHA-256 against the intended release and download settings.
-3. Verify which version the Store build offers for a new Firefox or Zen setup and for a connected older companion. Record the result in the Store PR. For Store builds with dynamic lookup, compatible companion-only releases use the same install and update actions without another Store PR. Older Store builds with a fixed download require a Store update.
+3. Verify which version the Store build offers for a new Firefox or Zen setup and for a connected older companion. Record the result in the Store PR.
 
 ## Failures and recovery
 
@@ -93,5 +93,5 @@ For later compatible Search-only updates, follow [Release the Search companion](
 - **Published but the pin failed.** Use the existing release XPI and its public URL to update the pin, then commit and push the result.
 
 ```sh
-npm run configure:companion-release -- --xpi /path/to/signed.xpi --url https://example.com/companion.xpi
+npm run configure:companion-release -- --xpi /path/to/signed.xpi --url https://api.github.com/repos/chenghsj/app-hopper/releases/assets/ASSET_ID
 ```

@@ -1,3 +1,4 @@
+import { isFirefoxAssetUrl } from "../src/browsers/companion-release";
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -46,14 +47,11 @@ function pinnedConfig(artifact: { version: string; sha256: string }, xpiUrl: str
 
 /** Pin an already signed manual release; the browser verifies the cryptographic signature. */
 export function pinCompanionRelease(root: string, file: string, downloadUrl: string) {
-  const url = new URL(downloadUrl);
-  if (url.protocol !== "https:" || url.username || url.password || url.hash || !url.pathname.endsWith(".xpi")) {
-    throw new Error("Provide a direct HTTPS XPI download URL without credentials or fragments");
-  }
+  if (!isFirefoxAssetUrl(downloadUrl)) throw new Error("Provide a GitHub release asset API URL");
   const artifact = inspectPackage(file, root);
   const output = path.join(root, "assets/companion-integration.json");
   const temp = `${output}.tmp`;
-  writeFileSync(temp, pinnedConfig(artifact, url.href));
+  writeFileSync(temp, pinnedConfig(artifact, downloadUrl));
   renameSync(temp, output);
   return artifact;
 }

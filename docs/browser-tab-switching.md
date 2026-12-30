@@ -48,13 +48,13 @@ Review the shared rules first, then the browser adapters and their tests.
 ### Optional Search companion
 
 1. In App Hopper, highlight **Search** and choose **⌘K → Set up Search Integration**. You can also find it under **Manage Browser Integrations**.
-2. Choose **Prepare Search Companion**. Setup downloads the compatible GitHub Release and verifies the ZIP before opening Finder. When no compatible release is available, Setup uses the bundled copy. If the download fails, **Use Bundled Search Companion** is also available for a fresh install.
+2. Choose **Prepare Search Companion**. Setup copies the bundled files and opens Finder.
 3. Open **Search → Settings → Extensions**. Under **Load an unpacked extension**, click **Choose…**, select that folder, then click **Load Extension → Add Extension**. In the file picker, **⇧⌘G** accepts `~/Library/Application Support/raycast-app-hopper-search/companion`.
 4. Return to App Hopper and choose **Check Connection**.
 
-Opening Setup or choosing **Check Connection** checks the [Search release feed](release-automation.md#release-the-search-companion). Choose **Update Search Companion** when offered. App Hopper verifies the checksum, version, file list and permissions, then replaces the files in the same folder. Reload **App Hopper for Search** in each connected profile and check the connection again. If Search still reports the old version, Setup prompts you to reload instead of downloading the same version again.
+After updating App Hopper, choose **Update Search Companion** when offered. Reload **App Hopper for Search** in each connected profile and check the connection again.
 
-If a download fails, the existing files stay in place. Choose **Check Connection** to try the release lookup again. After changing App Hopper builds, **Repair Search Integration** restores the local helper registration and preserves an intact newer companion when offline.
+**Repair Search Integration** restores the local helper registration and preserves an intact newer companion.
 
 The extension requests tab information and native messaging. It excludes private tabs, strips URL credentials and has no site permissions. Search reads `app_hopper.search.json` from Chrome’s per-user NativeMessagingHosts folder. Only the ID of this unpacked folder is registered. The helper checks that its parent is Search. Each connection uses a separate local socket.
 

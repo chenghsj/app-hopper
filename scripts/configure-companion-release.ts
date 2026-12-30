@@ -9,7 +9,7 @@ function main() {
   });
   if (values.browser !== "firefox" && values.browser !== "zen") throw new Error("Unknown companion browser");
   if (!values.xpi || !values.url)
-    throw new Error("Usage: npm run configure:firefox-release -- --xpi <signed.xpi> --url <https://.../signed.xpi>");
+    throw new Error("Usage: npm run configure:firefox-release -- --xpi <signed.xpi> --url <GitHub release asset API URL>");
   const companion = pinCompanionRelease(path.resolve(__dirname, ".."), path.resolve(values.xpi), values.url);
   console.log(`Configured Firefox companion ${companion.version} with SHA-256 ${companion.sha256}`);
   console.log(

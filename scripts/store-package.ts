@@ -28,7 +28,7 @@ const packageFiles = new Set([
 
 function storeFile(file: string): boolean {
   const parts = file.split("/");
-  // Search reads this feed from GitHub. Offline setup uses the unpacked extension instead.
+  // Search setup uses the bundled files. Only release tooling needs the ZIP metadata.
   if (file === "assets/search-companion-integration.json") return false;
   if (file.startsWith("assets/native/")) return false;
   if (parts.some((part) => part.toUpperCase() === "AGENTS.MD")) return false;

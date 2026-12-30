@@ -1,4 +1,4 @@
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { companionReleasePlan } from "./companion-release-plan";
 import { prepareCompanionRelease } from "./companion-release-artifacts";
@@ -16,11 +16,21 @@ async function main() {
     dryRun || process.argv[2] === "verify-download",
   );
   if (process.argv[2] === "verify-download") {
-    const response = await fetch(plan.url);
+    const api = "https://api.github.com/repos/chenghsj/app-hopper/releases";
+    const metadata = await fetch(`${api}/tags/${plan.tag}`);
+    if (!metadata.ok) throw new Error(`Release lookup failed: HTTP ${metadata.status}`);
+    const { assets } = (await metadata.json()) as { assets: { id: number; browser_download_url: string }[] };
+    const asset = assets.find((item) => item.browser_download_url === plan.url);
+    if (!asset || !Number.isSafeInteger(asset.id) || asset.id <= 0 || config.companion.version !== plan.version)
+      throw new Error("Missing signed release asset or mismatched version");
+    const xpiUrl = `${api}/assets/${asset.id}`;
+    const response = await fetch(xpiUrl, { headers: { Accept: "application/octet-stream" } });
     if (!response.ok) throw new Error(`Public download failed: HTTP ${response.status}`);
     const bytes = Buffer.from(await response.arrayBuffer());
     const digest = createHash("sha256").update(bytes).digest("hex");
     if (digest !== config.companion.sha256) throw new Error("Published XPI checksum differs from configured release");
+    config.companion.xpiUrl = xpiUrl;
+    writeFileSync("assets/companion-integration.json", JSON.stringify(config, null, 2) + "\n");
     console.log("Anonymous public download matches the signed release checksum.");
     return;
   }

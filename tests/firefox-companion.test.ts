@@ -23,7 +23,7 @@ async function fixture(t: import("node:test").TestContext, id = "app-hopper-fire
   const bytes = await fs.readFile(path.join(directory, "fixture.xpi"));
   const release = {
     version: "1.0.0",
-    xpiUrl: "https://downloads.example.com/companion.xpi",
+    xpiUrl: "https://api.github.com/repos/chenghsj/app-hopper/releases/assets/822526510",
     sha256: createHash("sha256").update(bytes).digest("hex"),
   };
   const integration = createLoader({
@@ -45,9 +45,13 @@ test("companion download follows HTTPS redirects, verifies the package, repairs 
   let calls = 0;
   const fetcher: typeof fetch = async (url, options) => {
     calls++;
+    assert.equal(new Headers(options?.headers).get("accept"), "application/octet-stream");
     assert.equal(options?.redirect, "manual");
     return calls === 1
-      ? new Response(null, { status: 302, headers: { location: "https://cdn.example.com/file.xpi" } })
+      ? new Response(null, {
+          status: 302,
+          headers: { location: "https://release-assets.githubusercontent.com/file.xpi" },
+        })
       : new Response(bytes);
   };
   const file = await integration.downloadFirefoxCompanion(release, fetcher);
@@ -122,49 +126,27 @@ test("release config accepts a pinned self-distributed XPI and rejects pages, in
     await assert.rejects(integration.getFirefoxCompanionRelease());
   }
   await fs.writeFile(config, JSON.stringify({ companion: release }));
-  assert.deepEqual(await integration.getFirefoxCompanionRelease(async () => Response.error()), release);
+  assert.deepEqual(await integration.getFirefoxCompanionRelease(), release);
 });
 
-test("setup resolves a newer compatible release only from the official companion feed", async (t) => {
+test("setup selects the bundled pin without a network lookup and refuses other download hosts", async (t) => {
   const { directory, release, integration } = await fixture(t);
   await fs.writeFile(path.join(directory, "companion-integration.json"), JSON.stringify({ companion: release }));
-  const remote = (version: string) => ({
-    ...release,
-    version,
-    xpiUrl: `https://github.com/chenghsj/app-hopper/releases/download/companion-v${version}/app-hopper-companion-${version}.xpi`,
-  });
-  const latest = remote("1.0.4");
-  let requestedUrl;
-  const selected = await integration.getFirefoxCompanionRelease(async (url: string) => {
-    requestedUrl = url;
-    return Response.json({ companion: latest });
-  });
-  assert.equal(
-    requestedUrl,
-    "https://raw.githubusercontent.com/chenghsj/app-hopper/main/assets/companion-integration.json",
+  const network = t.mock.method(globalThis, "fetch", async () => Response.error());
+  assert.deepEqual(await integration.getFirefoxCompanionRelease(), release);
+  assert.equal(network.mock.callCount(), 0);
+  await assert.rejects(
+    integration.downloadFirefoxCompanion({
+      ...release,
+      xpiUrl:
+        "https://github.com/chenghsj/app-hopper/releases/download/companion-v1.0.0/app-hopper-companion-1.0.0.xpi",
+    }),
+    /asset ID/,
   );
-  assert.deepEqual(selected, latest);
-  for (const candidate of [
-    remote("2.0.0"),
-    remote("0.9.9"),
-    remote("1.0.0"),
-    { ...latest, sha256: "invalid" },
-    { ...latest, xpiUrl: "https://example.com/companion.xpi" },
-    { ...latest, xpiUrl: remote("1.0.5").xpiUrl },
-  ]) {
-    assert.deepEqual(
-      await integration.getFirefoxCompanionRelease(async () => Response.json({ companion: candidate })),
-      release,
-    );
-  }
-  for (const fetcher of [
-    async () => new Response("invalid JSON"),
-    async () => {
-      throw new Error("offline");
-    },
-  ]) {
-    assert.deepEqual(await integration.getFirefoxCompanionRelease(fetcher), release);
-  }
+  await assert.rejects(
+    integration.downloadFirefoxCompanion(release, async () => Response.redirect("https://example.com/file.xpi")),
+    /host/,
+  );
 });
 
 test("download limits also apply to chunked bodies and redirect loops, without retaining partial files", async (t) => {
@@ -200,7 +182,7 @@ test("release preparation refuses an unsigned ZIP and leaves release configurati
           "--xpi",
           path.join(directory, "fixture.xpi"),
           "--url",
-          "https://example.com/signed.xpi",
+          "https://api.github.com/repos/chenghsj/app-hopper/releases/assets/12345",
         ],
         { stdio: "pipe" },
       ),
@@ -245,5 +227,5 @@ test("release metadata comes from the canonical config and ignores the old Zen c
   const { directory, release, integration } = await fixture(t);
   await fs.writeFile(path.join(directory, "companion-integration.json"), JSON.stringify({ companion: release }));
   await fs.writeFile(path.join(directory, "zen-integration.json"), JSON.stringify({ companion: null }));
-  assert.deepEqual(await integration.getFirefoxCompanionRelease(async () => Response.error()), release);
+  assert.deepEqual(await integration.getFirefoxCompanionRelease(), release);
 });
