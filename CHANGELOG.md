@@ -1,6 +1,10 @@
 # App Hopper Changelog
 
-## [Faster list refresh] - {PR_MERGE_DATE}
+## [New icon] - {PR_MERGE_DATE}
+
+- App Hopper has a new rabbit icon that is easier to recognize at small sizes.
+
+## [Faster list refresh] - 2026-12-21
 
 - The app and window list refreshes faster while App Hopper stays open.
 
