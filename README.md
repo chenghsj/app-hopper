@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/app-hopper-icon-512.png" width="128" height="128" alt="App Hopper icon" />
+</p>
+
 # App Hopper
 
 Find and switch between running apps, windows, and browser tabs from Raycast on macOS.
